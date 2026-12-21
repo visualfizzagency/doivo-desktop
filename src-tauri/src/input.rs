@@ -232,3 +232,37 @@ pub mod demo {
     pub fn type_text(text: &str) -> Result<(), String> { super::win::type_text(text) }
     pub fn scroll(notches: i32) -> Result<(), String> { super::win::scroll(notches) }
 }
+
+/// Open an allowlisted app or https URL (voice: "Illustrator kholo",
+/// "Facebook kholo"). Allowlist only — no arbitrary shell.
+#[tauri::command]
+pub fn open_target(target: String) -> Result<(), String> {
+    const APPS: &[&str] = &["illustrator", "photoshop", "notepad", "calc", "excel", "winword", "explorer"];
+    let t = target.trim().to_lowercase();
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        if t.starts_with("https://") {
+            std::process::Command::new("cmd").args(["/C", "start", "", &t])
+                .creation_flags(CREATE_NO_WINDOW).spawn().map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+        if APPS.contains(&t.as_str()) {
+            // Adobe apps aren't on PATH; `start` resolves registered App Paths.
+            std::process::Command::new("cmd").args(["/C", "start", "", &t])
+                .creation_flags(CREATE_NO_WINDOW).spawn().map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+        Err("not allowed".into())
+    }
+    #[cfg(not(windows))]
+    {
+        if t.starts_with("https://") || APPS.contains(&t.as_str()) {
+            let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+            std::process::Command::new(opener).arg(&t).spawn().map_err(|e| e.to_string())?;
+            return Ok(());
+        }
+        Err("not allowed".into())
+    }
+}

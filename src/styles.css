@@ -58,3 +58,5 @@ main{flex:1;min-width:0;display:flex}
 .composer .mic.rec{background:#dc2626;color:#fff;border-color:#dc2626;animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.55}}
 .mic-msg{color:var(--violet);font-weight:600}
+
+html.orb-mode,html.orb-mode body{background:transparent!important}

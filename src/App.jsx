@@ -7,6 +7,7 @@ import { WORKFLOW_TEMPLATES, planWorkflow } from "./agent/macros.js";
 import { suggestions } from "./agent/proactive.js";
 import { MicRecorder, micErrorMessage } from "./lib/mic.js";
 import { stripWake } from "./agent/voice.js";
+import { runVoiceAction } from "./lib/actions.js";
 
 const route = () => location.hash.replace("#", "") || "main";
 
@@ -72,6 +73,8 @@ function Chat({ s, compact }) {
 
   async function send(text) {
     const q = (text ?? input).trim(); if (!q || busy) return;
+    const acted = await runVoiceAction(q).catch(() => null);
+    if (acted) { setInput(""); setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: acted }]); audit("voice-action", q.slice(0,120)); return; }
     const check = classifyAction(q, s);
     if (check.hardGate && !gate) { setGate({ q, check }); audit("confirm-gate", q.slice(0, 120)); return; }
     setGate(null); setInput(""); setBusy(true);
@@ -265,6 +268,7 @@ export default function App() {
     return () => { removeEventListener("hashchange", on); removeEventListener("keydown", key); };
   }, [s.assistantName]);
 
+  useEffect(() => { document.documentElement.classList.toggle("orb-mode", view === "orb"); }, [view]);
   if (view === "orb") return <Orb />;
   if (view === "quick") return (
     <div className="quick">
