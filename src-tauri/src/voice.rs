@@ -5,7 +5,9 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-struct Rec { samples: Arc<Mutex<Vec<f32>>>, rate: u32, stream: cpal::Stream }
+struct SendStream(cpal::Stream);
+unsafe impl Send for SendStream {}
+struct Rec { samples: Arc<Mutex<Vec<f32>>>, rate: u32, stream: SendStream }
 static REC: OnceLock<Mutex<Option<Rec>>> = OnceLock::new();
 fn slot() -> &'static Mutex<Option<Rec>> { REC.get_or_init(|| Mutex::new(None)) }
 
@@ -28,7 +30,7 @@ fn start_rec() -> Result<(Arc<Mutex<Vec<f32>>>, u32), String> {
     }.map_err(|e| format!("Microphone blocked: {e}. Windows Settings → Privacy & security → Microphone → Let desktop apps access your microphone ON."))?;
     stream.play().map_err(|e| e.to_string())?;
     let out = (samples.clone(), rate);
-    *slot().lock().unwrap() = Some(Rec { samples, rate, stream });
+    *slot().lock().unwrap() = Some(Rec { samples, rate, stream: SendStream(stream) });
     Ok(out)
 }
 
