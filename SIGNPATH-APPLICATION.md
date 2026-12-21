@@ -25,3 +25,23 @@ first release published, GitHub MFA on. Email: newmarketonlinebd@gmail.com.
 - **Team**: Md Ayub Mondol (author/reviewer/approver), MFA enabled on
   GitHub and SignPath
 - **Maintainer**: Md Ayub Mondol / VisualFizz
+
+## Submit (maintainer only — identity + MFA, ~2 minutes)
+1. Confirm GitHub MFA: https://github.com/settings/security
+   (SignPath requires MFA for every team member on GitHub and SignPath;
+   GitHub also requires it for this account before 27 Jan 2027.)
+2. Open https://signpath.org/apply.html and submit the answers above
+   (project, repo, MIT license, build workflow, signing target, policy).
+3. On approval: install the SignPath GitHub App on this repo, create the
+   project + artifact configuration + CI submitter token, add repo secrets
+   SIGNPATH_API_TOKEN / SIGNPATH_ORGANIZATION_ID / SIGNPATH_PROJECT_SLUG /
+   SIGNPATH_SIGNING_POLICY_SLUG and variable SIGNPATH_ENABLED=true.
+   CI (windows-release.yml) is already wired and verifies the Authenticode
+   signature before publishing. Then tag v0.1.1 for the first signed build
+   and manually approve the signing request in SignPath.
+
+Status 2026-12-21: public MIT repo ✓, v0.1.0 release published ✓,
+CODE_SIGNING_POLICY.md + README attribution ✓, GitHub-hosted build +
+SignPath submit step wired ✓. Not yet submitted; current installer is
+UNSIGNED, so browser/SmartScreen warnings will still appear until a
+signed build is published and reputation builds.

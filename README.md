@@ -4,7 +4,7 @@ Free AI agent for every language — floating orb + Quick Ask, built-in skills,
 ask-first safety. Tauri 2 + React. **Prototype / early build.** Frontend, skills, safety gates and agent
 logic are built and unit-tested; real Windows behaviour (orb, hotkey,
 install, computer-use actions) still needs testing on a Windows machine.
-Releases are draft-only until the owner approves publishing.
+v0.1.0 is published on GitHub Releases (unsigned until SignPath approval).
 
 ## What's built
 - **Floating orb** window (light-glass 3D icon, transparent, always on top,
@@ -62,15 +62,16 @@ SmartScreen plan: [SIGNING.md](SIGNING.md).
 ## Pending before public launch
 1. **Windows test**: first CI run / real Windows machine — orb position,
    Ctrl+Space conflicts, WebView2 bootstrapper, NSIS install/uninstall.
-2. **Code signing**: SignPath Foundation free OSS route prepared
-   (`SIGNING.md`, `.github/workflows/windows-release.yml`); needs public
-   MIT repo + first release + GitHub MFA + SignPath approval, then repo
-   secrets/variable. Until then releases are unsigned (SmartScreen
-   "More info → Run anyway").
-3. **Updater keys**: `npm run tauri signer generate`, put public key in
-   `tauri.conf.json` (`plugins.updater.pubkey`), private key in repo secrets
-   `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`.
-4. **Release**: draft release only until owner approves publishing.
+2. **Code signing**: SignPath Foundation free OSS application pack ready
+   (`SIGNPATH-APPLICATION.md`, `SIGNING.md`,
+   `.github/workflows/windows-release.yml` wired, gated on
+   `SIGNPATH_ENABLED`). Public MIT repo + v0.1.0 release done; remaining:
+   maintainer GitHub MFA confirmation + application submission + SignPath
+   approval, then repo secrets/variable. Until a signed build is verified,
+   releases are unsigned (SmartScreen "More info → Run anyway").
+3. **Updater keys**: done — public key in `tauri.conf.json`, private key in
+   repo secret `TAURI_SIGNING_PRIVATE_KEY`.
+4. **Release**: v0.1.0 published; signed re-release after SignPath approval.
 5. Next features: voice push-to-talk + Bangla STT, screen grounding
    (UIA → OCR → vision), pairing with web account, computer-use actions
    behind the confirm gates already in place.
