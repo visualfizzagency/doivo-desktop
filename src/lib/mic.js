@@ -58,3 +58,30 @@ export class MicRecorder {
   }
   cancel() { try { this.rec?.stop(); } catch {} this.stopTracks(); this.rec = null; }
 }
+
+// Continuous listening: record until ~1.4s of silence after speech (VAD via
+// AnalyserNode RMS), return transcript; caller loops. Max 15s per utterance.
+export async function listenOnce(gatewayUrl, { isCancelled } = {}) {
+  const rec = new MicRecorder(gatewayUrl);
+  await rec.start();
+  const ctx = new AudioContext();
+  const src = ctx.createMediaStreamSource(rec.stream);
+  const an = ctx.createAnalyser(); an.fftSize = 1024; src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const t0 = Date.now(); let spokeAt = 0, lastLoud = 0;
+  try {
+    for (;;) {
+      if (isCancelled?.()) { rec.cancel(); return ""; }
+      an.getFloatTimeDomainData(buf);
+      let sum = 0; for (const v of buf) sum += v * v;
+      const rms = Math.sqrt(sum / buf.length);
+      const now = Date.now();
+      if (rms > 0.015) { if (!spokeAt) spokeAt = now; lastLoud = now; }
+      if (spokeAt && now - lastLoud > 1400) break;
+      if (!spokeAt && now - t0 > 20000) { rec.cancel(); return ""; } // idle reset
+      if (now - t0 > 15000 && spokeAt) break;
+      await new Promise((r) => setTimeout(r, 90));
+    }
+    return await rec.stop();
+  } finally { ctx.close().catch(() => {}); }
+}

@@ -5,7 +5,8 @@ import { BYOK_PRESETS, maskKey } from "./lib/byok.js";
 import { audit, classifyAction, loadAudit } from "./lib/safety.js";
 import { WORKFLOW_TEMPLATES, planWorkflow } from "./agent/macros.js";
 import { suggestions } from "./agent/proactive.js";
-import { MicRecorder, micErrorMessage } from "./lib/mic.js";
+import { MicRecorder, micErrorMessage, listenOnce } from "./lib/mic.js";
+import { parseVoiceAction } from "./lib/actions.js";
 import { stripWake } from "./agent/voice.js";
 import { runVoiceAction } from "./lib/actions.js";
 
@@ -47,6 +48,8 @@ function Chat({ s, compact }) {
   const [mic, setMic] = useState("idle"); // idle|recording|transcribing
   const [micMsg, setMicMsg] = useState("");
   const micRef = useRef(null);
+  const [continuous, setContinuous] = useState(false);
+  const contRef = useRef(false);
   async function toggleMic() {
     if (mic === "transcribing") return;
     if (mic === "recording") {
@@ -66,6 +69,25 @@ function Chat({ s, compact }) {
       await micRef.current.start();
       setMic("recording"); setMicMsg(`Listening… speak now, tap mic again to send.`);
     } catch (e) { setMic("idle"); setMicMsg(micErrorMessage(e)); }
+  }
+  async function toggleContinuous() {
+    if (contRef.current) { contRef.current = false; setContinuous(false); setMicMsg(""); return; }
+    contRef.current = true; setContinuous(true);
+    setMicMsg("Continuous listening ON — bollei shunbo. Illustrator kholo / Facebook-e jao bolun.");
+    while (contRef.current) {
+      try {
+        const text = await listenOnce(s.gatewayUrl, { isCancelled: () => !contRef.current });
+        if (!contRef.current) break;
+        if (!text) continue;
+        const { woke, command } = stripWake(text, s);
+        const cmd = command || text;
+        // Act on direct PC commands always; chat only after wake phrase,
+        // so background conversation doesn't trigger replies.
+        if (parseVoiceAction(cmd) || woke) send(cmd);
+      } catch (e) {
+        setMicMsg(micErrorMessage(e)); contRef.current = false; setContinuous(false); break;
+      }
+    }
   }
   const endRef = useRef(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
@@ -126,6 +148,9 @@ function Chat({ s, compact }) {
           onClick={toggleMic} aria-label="Voice command"
           title="Tap, speak (Bangla / Banglish / English), tap again to send">
           {mic === "recording" ? "■" : mic === "transcribing" ? "…" : "🎙"}</button>
+        <button type="button" className={"mic" + (continuous ? " rec" : "")}
+          onClick={toggleContinuous} aria-label="Continuous listening"
+          title="Continuous: bollei shunbe, tap lagbe na">{continuous ? "◉" : "◎"}</button>
         <button className="primary" disabled={busy}>{busy ? "…" : "Ask"}</button>
       </form>
       {micMsg && <p className="fine mic-msg" role="status">{micMsg}</p>}

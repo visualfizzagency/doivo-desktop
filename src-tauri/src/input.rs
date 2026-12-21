@@ -125,6 +125,10 @@ mod win {
     fn vk_for(name: &str) -> Option<u16> {
         Some(match name.to_ascii_lowercase().as_str() {
             "ctrl" | "control" => VK_CONTROL,
+            "win" | "meta" | "super" => 0x5B,
+            "f5" => 0x74,
+            "plus" | "equal" => 0xBB,
+            "minus" => 0xBD,
             "alt" => VK_MENU,
             "shift" => VK_SHIFT,
             "enter" | "return" => VK_RETURN,
@@ -223,6 +227,32 @@ pub fn input_press(combo: String) -> Result<(), String> {
     }
 }
 
+#[tauri::command]
+pub fn input_click_current(right: bool, double: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::POINT;
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+        let mut pt = POINT { x: 0, y: 0 };
+        if unsafe { GetCursorPos(&mut pt) } == 0 { return Err("cursor position unknown".into()); }
+        win::click(pt.x, pt.y, right, double)
+    }
+    #[cfg(not(windows))]
+    { let _ = (right, double); Err("input control is Windows-only in this build".into()) }
+}
+
+#[tauri::command]
+pub fn input_move_center() -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+        let (w, h) = unsafe { (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)) };
+        win::move_to(w / 2, h / 2)
+    }
+    #[cfg(not(windows))]
+    { Err("input control is Windows-only in this build".into()) }
+}
+
 /// Plain (non-Tauri) wrappers over the same SendInput code path, used by
 /// the mouse-demo harness (examples/mouse_demo.rs) on a Windows CI runner.
 #[cfg(windows)]
@@ -249,10 +279,24 @@ pub fn open_target(target: String) -> Result<(), String> {
             return Ok(());
         }
         if APPS.contains(&t.as_str()) {
-            // Adobe apps aren't on PATH; `start` resolves registered App Paths.
-            std::process::Command::new("cmd").args(["/C", "start", "", &t])
-                .creation_flags(CREATE_NO_WINDOW).spawn().map_err(|e| e.to_string())?;
-            return Ok(());
+            // Adobe/Office apps aren't on PATH and `cmd /C start illustrator`
+            // fails SILENTLY (spawn succeeds, cmd errors unseen). Resolve the
+            // real exe: App Paths registry first, then Program Files scan.
+            let exe_name = match t.as_str() {
+                "illustrator" => "Illustrator.exe", "photoshop" => "Photoshop.exe",
+                "excel" => "EXCEL.EXE", "winword" => "WINWORD.EXE",
+                "notepad" => "notepad.exe", "calc" => "calc.exe",
+                _ => "explorer.exe",
+            };
+            if let Some(path) = app_paths_lookup(exe_name).or_else(|| program_files_scan(&t, exe_name)) {
+                std::process::Command::new(&path).spawn().map_err(|e| e.to_string())?;
+                return Ok(());
+            }
+            if ["notepad", "calc", "explorer"].contains(&t.as_str()) {
+                std::process::Command::new(exe_name).spawn().map_err(|e| e.to_string())?;
+                return Ok(());
+            }
+            return Err(format!("{t} khuje pelam na — app ta install ache kina check korun"));
         }
         Err("not allowed".into())
     }
@@ -265,4 +309,46 @@ pub fn open_target(target: String) -> Result<(), String> {
         }
         Err("not allowed".into())
     }
+}
+
+#[cfg(windows)]
+fn app_paths_lookup(exe: &str) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    for hive in ["HKLM", "HKCU"] {
+        let key = format!(r"{hive}\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}");
+        let out = std::process::Command::new("reg").args(["query", &key, "/ve"])
+            .creation_flags(0x08000000).output().ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        for line in text.lines() {
+            if let Some(idx) = line.find("REG_SZ") {
+                let path = line[idx + 6..].trim().trim_matches('"').to_string();
+                if std::path::Path::new(&path).exists() { return Some(path); }
+            }
+        }
+    }
+    None
+}
+#[cfg(windows)]
+fn program_files_scan(app: &str, exe: &str) -> Option<String> {
+    let roots = [r"C:\Program Files\Adobe", r"C:\Program Files\Microsoft Office"];
+    for root in roots {
+        if let Ok(entries) = std::fs::read_dir(root) {
+            for e in entries.flatten() {
+                let name = e.file_name().to_string_lossy().to_lowercase();
+                if !name.contains(app) && !name.contains("office") { continue; }
+                // Adobe: <ver>/Support Files/Contents/Windows/<exe>; Office: root/<ver>/<exe>
+                for cand in [
+                    e.path().join("Support Files/Contents/Windows").join(exe),
+                    e.path().join(exe),
+                ] { if cand.exists() { return Some(cand.to_string_lossy().into_owned()); } }
+                if let Ok(sub) = std::fs::read_dir(e.path()) {
+                    for se in sub.flatten() {
+                        let cand = se.path().join(exe);
+                        if cand.exists() { return Some(cand.to_string_lossy().into_owned()); }
+                    }
+                }
+            }
+        }
+    }
+    None
 }

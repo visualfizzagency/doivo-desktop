@@ -45,7 +45,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![audit_append, input::input_move, input::input_click, input::input_scroll, input::input_type, input::input_press, input::open_target])
+        .invoke_handler(tauri::generate_handler![audit_append, input::input_move, input::input_click, input::input_scroll, input::input_type, input::input_press, input::open_target, input::input_click_current, input::input_move_center])
         .setup(move |app| {
             // Quick Ask: Ctrl+Space anywhere.
             app.global_shortcut().register(quick)?;
