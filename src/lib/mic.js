@@ -1,0 +1,60 @@
+// Real microphone capture for Doivo Desktop.
+// Root-cause fix (v0.1.1): v0.1.0 shipped voice *settings* and transcript
+// logic only — nothing ever opened the microphone, so speaking did nothing.
+// This module opens the mic (getUserMedia), records with MediaRecorder,
+// and transcribes through the Doivo gateway STT lane (free Whisper).
+import { DEFAULT_GATEWAY_URL } from "./chat.js";
+
+export function micSupported() {
+  return !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+}
+
+export function micErrorMessage(e) {
+  const n = e?.name || "";
+  if (n === "NotAllowedError" || n === "SecurityError")
+    return "Microphone blocked. Windows Settings → Privacy & security → Microphone → turn ON “Let desktop apps access your microphone”, then try again.";
+  if (n === "NotFoundError" || n === "OverconstrainedError")
+    return "No microphone found. Plug in / enable a mic, then try again.";
+  if (n === "NotReadableError")
+    return "Microphone is busy in another app. Close it there, then try again.";
+  return "Microphone could not start: " + (e?.message || n || "unknown error");
+}
+
+export async function transcribe(blob, gatewayUrl = DEFAULT_GATEWAY_URL) {
+  const fd = new FormData();
+  const ext = (blob.type || "").includes("mp4") ? "mp4" : "webm";
+  fd.append("file", blob, `voice.${ext}`);
+  const r = await fetch(gatewayUrl.replace(/\/$/, "") + "/v1/audio/transcriptions",
+    { method: "POST", body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ("transcription failed " + r.status));
+  return (j.text || "").trim();
+}
+
+// Push-to-talk recorder: start() opens mic, stop() returns transcript.
+export class MicRecorder {
+  constructor(gatewayUrl) { this.gatewayUrl = gatewayUrl; this.stream = null; this.rec = null; this.chunks = []; }
+  get recording() { return this.rec?.state === "recording"; }
+  async start() {
+    if (!micSupported()) throw new Error("Microphone recording is not supported in this window.");
+    this.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]
+      .find((m) => MediaRecorder.isTypeSupported(m));
+    this.chunks = [];
+    this.rec = new MediaRecorder(this.stream, mime ? { mimeType: mime } : undefined);
+    this.rec.ondataavailable = (e) => { if (e.data.size) this.chunks.push(e.data); };
+    this.rec.start(250);
+  }
+  stopTracks() { this.stream?.getTracks().forEach((t) => t.stop()); this.stream = null; }
+  async stop() {
+    if (!this.recording) { this.stopTracks(); return ""; }
+    const done = new Promise((res) => { this.rec.onstop = res; });
+    this.rec.stop(); await done; this.stopTracks();
+    const blob = new Blob(this.chunks, { type: this.rec.mimeType || "audio/webm" });
+    this.rec = null;
+    if (blob.size < 1200) return ""; // too short / silence
+    return transcribe(blob, this.gatewayUrl);
+  }
+  cancel() { try { this.rec?.stop(); } catch {} this.stopTracks(); this.rec = null; }
+}

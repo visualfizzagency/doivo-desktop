@@ -5,6 +5,8 @@ import { BYOK_PRESETS, maskKey } from "./lib/byok.js";
 import { audit, classifyAction, loadAudit } from "./lib/safety.js";
 import { WORKFLOW_TEMPLATES, planWorkflow } from "./agent/macros.js";
 import { suggestions } from "./agent/proactive.js";
+import { MicRecorder, micErrorMessage } from "./lib/mic.js";
+import { stripWake } from "./agent/voice.js";
 
 const route = () => location.hash.replace("#", "") || "main";
 
@@ -41,6 +43,29 @@ function Chat({ s, compact }) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [gate, setGate] = useState(null);
+  const [mic, setMic] = useState("idle"); // idle|recording|transcribing
+  const [micMsg, setMicMsg] = useState("");
+  const micRef = useRef(null);
+  async function toggleMic() {
+    if (mic === "transcribing") return;
+    if (mic === "recording") {
+      setMic("transcribing"); setMicMsg("Listening done — understanding…");
+      try {
+        const text = await micRef.current.stop();
+        setMic("idle");
+        if (!text) { setMicMsg("Didn't hear anything — tap mic and speak again."); return; }
+        setMicMsg("");
+        const { command } = stripWake(text, s);
+        send(command || text);
+      } catch (e) { setMic("idle"); setMicMsg(micErrorMessage(e)); }
+      return;
+    }
+    try {
+      micRef.current = new MicRecorder(s.gatewayUrl);
+      await micRef.current.start();
+      setMic("recording"); setMicMsg(`Listening… speak now, tap mic again to send.`);
+    } catch (e) { setMic("idle"); setMicMsg(micErrorMessage(e)); }
+  }
   const endRef = useRef(null);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
   useEffect(() => { localStorage.setItem("doivo-desktop-chat", JSON.stringify(msgs.slice(-200))); }, [msgs]);
@@ -94,8 +119,13 @@ function Chat({ s, compact }) {
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <input autoFocus value={input} onChange={(e) => setInput(e.target.value)}
           placeholder={`Ask ${s.assistantName} anything…`} />
+        <button type="button" className={"mic" + (mic === "recording" ? " rec" : "")}
+          onClick={toggleMic} aria-label="Voice command"
+          title="Tap, speak (Bangla / Banglish / English), tap again to send">
+          {mic === "recording" ? "■" : mic === "transcribing" ? "…" : "🎙"}</button>
         <button className="primary" disabled={busy}>{busy ? "…" : "Ask"}</button>
       </form>
+      {micMsg && <p className="fine mic-msg" role="status">{micMsg}</p>}
       <p className="fine">Free · $0 · no key needed · Esc Esc stops any action</p>
     </div>
   );
@@ -204,7 +234,7 @@ function VoiceWorkflows({ s, update }) {
           <option value="push-to-talk">Push-to-talk (Ctrl+Space, hold)</option>
           <option value="continuous">Continuous listening (wake phrase: {s.wakePhrase})</option>
         </select></label>
-      <p className="fine">Bangla, Banglish and English voice. Instant commands (open, screenshot, volume, lock, stop, undo) run offline in &lt;300ms.</p>
+      <p className="fine">Tap the 🎙 mic in Chat, speak in Bangla, Banglish or English, tap again — {s.assistantName} hears and acts. First time, Windows may ask microphone permission: Allow it. If blocked: Windows Settings → Privacy &amp; security → Microphone → “Let desktop apps access your microphone” ON.</p>
       <label className="row"><input type="checkbox" checked={s.proactive}
         onChange={(e) => update({ proactive: e.target.checked })} /> Proactive suggestions (local signals only)</label>
       {s.proactive && tips.map((t) => <div key={t.id} className="card"><b>Suggestion</b><span>{t.text}</span></div>)}

@@ -54,3 +54,7 @@ main{flex:1;min-width:0;display:flex}
 .card b{display:block}.card span{color:var(--muted);font-size:12px}
 .card.on{border-color:var(--violet);background:#f5f3ff}
 .audit{font-size:13px;color:var(--muted);padding-left:18px;line-height:1.7}
+.composer .mic{border-radius:999px;padding:0 16px;font-size:17px}
+.composer .mic.rec{background:#dc2626;color:#fff;border-color:#dc2626;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.55}}
+.mic-msg{color:var(--violet);font-weight:600}
