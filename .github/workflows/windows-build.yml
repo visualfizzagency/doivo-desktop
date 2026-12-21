@@ -1,8 +1,6 @@
 name: Build Doivo Desktop (Windows installer)
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 jobs:
   windows:
     runs-on: windows-latest
