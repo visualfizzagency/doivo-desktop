@@ -4,6 +4,7 @@
 // This module opens the mic (getUserMedia), records with MediaRecorder,
 // and transcribes through the Doivo gateway STT lane (free Whisper).
 import { DEFAULT_GATEWAY_URL } from "./chat.js";
+import { recordMetric } from "./metrics.js";
 
 export function micSupported() {
   return !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
@@ -31,6 +32,7 @@ export const STT_PROMPT =
   "ইলাস্ট্রেটর খোলো, ফেসবুকে যাও, কমেন্ট লেখো।";
 
 export async function transcribe(blob, gatewayUrl = DEFAULT_GATEWAY_URL) {
+  const t0 = performance.now();
   const fd = new FormData();
   const ext = (blob.type || "").includes("mp4") ? "mp4" : "webm";
   fd.append("file", blob, `voice.${ext}`);
@@ -40,6 +42,7 @@ export async function transcribe(blob, gatewayUrl = DEFAULT_GATEWAY_URL) {
     { method: "POST", body: fd });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || ("transcription failed " + r.status));
+  recordMetric("stt", performance.now() - t0, "gateway-whisper");
   return (j.text || "").trim();
 }
 

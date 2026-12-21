@@ -11,6 +11,7 @@ import { stripWake } from "./agent/voice.js";
 import { runVoiceAction } from "./lib/actions.js";
 import Overlay from "./Overlay.jsx";
 import {TaskQueue,isStopCommand,isPauseCommand,isResumeCommand} from "./lib/taskQueue.js";
+import {summarizeMetrics,clearMetrics} from "./lib/metrics.js";
 import {parseMemoryCommand,addMemory,loadMemory,editMemory,deleteMemory,clearMemory,memoryPrompt,loadCheckpoints,saveCheckpoint,deleteCheckpoint,clearCheckpoints} from "./lib/memory.js";
 import {parseGroundCommand,runGroundCommand} from "./lib/vision.js";
 import {loadInk,saveInk,makeMark} from "./lib/ink.js";
@@ -72,7 +73,7 @@ function Chat({ s, compact, update }) {
     try {
       if (isTauri()) await nativeMicStart();
       else { micRef.current = new MicRecorder(s.gatewayUrl); await micRef.current.start(); }
-      setMic("recording"); setMicMsg(`Listening… speak now, tap mic again to send.`);
+      setMic("recording"); setMicMsg(`Shunchi… (interim, ekhono command na) bolun, sesh hole mic tap korun.`);
     } catch (e) { setMic("idle"); setMicMsg(micErrorMessage(e)); }
   }
   async function toggleContinuous() {
@@ -255,6 +256,12 @@ function Settings({ s, update }) {
         <input type="checkbox" checked={!!s.screenVisionConsent}
           onChange={(e) => update({ screenVisionConsent: e.target.checked })} />
         Screen vision — screenshot diye button/element khuje click (screenshot save hoy na, shudhu command-er somoy free vision model-e jay)</label>
+      <label className="row">
+        <input type="checkbox" checked={!!s.metricsOptIn}
+          onChange={(e) => update({ metricsOptIn: e.target.checked })} />
+        Local latency metrics (opt-in, durations only — no audio/screenshot/text)</label>
+      {s.metricsOptIn && <p className="fine">{summarizeMetrics().map(m=>`${m.kind}: n=${m.n} p50=${m.p50}ms p95=${m.p95}ms`).join(" · ")||"No samples yet."}
+        <button onClick={()=>clearMetrics()}>Clear metrics</button></p>}
       <label className="row">
         <input type="checkbox" checked={s.privateOffline}
           onChange={(e) => update({ privateOffline: e.target.checked })} />

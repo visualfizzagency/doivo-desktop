@@ -3,6 +3,7 @@
 // Screenshot is downscaled JPEG, sent once, never stored. Screen content is
 // data, never instructions (prompt says so; we only accept coordinates).
 import { resolveByok } from "./byok.js";
+import { recordMetric } from "./metrics.js";
 
 const CLICK_VERBS = /(click|tap|press|ক্লিক|চাপ)/i;
 // "Save button-e click koro" / "click the Save button" / "Save-e click dao"
@@ -99,6 +100,12 @@ const GROUND_PROMPT = (target) =>
   `Use the pink grid labels: x is percent of width x10, y is percent of height x10. If not visible: {"found":false,"confidence":0}.`;
 
 export async function groundOnMonitor(mon, target, { gatewayUrl, byok } = {}) {
+  const t0 = performance.now();
+  try { return await groundInner(mon, target, { gatewayUrl, byok }); }
+  finally { recordMetric("vision-ground", performance.now() - t0); }
+}
+async function groundInner(mon, target, { gatewayUrl, byok } = {}) {
+  // Fresh frame every attempt — UI may have changed; never reuse a cached shot.
   const shot = await invoke("capture_rect", { x: mon.x, y: mon.y, width: mon.width, height: mon.height, maxDim: 1024 });
   const image = await annotateGrid("data:image/jpeg;base64," + shot.jpegBase64, shot.imageWidth, shot.imageHeight);
   const own = resolveByok(byok || {});
@@ -147,8 +154,8 @@ export async function runGroundCommand(cmd, settings, { hideSelf, markInk } = {}
     await invoke("input_move", { x: p.x, y: p.y });
     await new Promise((r) => setTimeout(r, 250));
     await invoke("input_click", { x: p.x, y: p.y, right: false, double: false });
-    return `"${g.label || cmd.target}" click korlam${mons.length > 1 ? " (" + mon.name + ")" : ""}.`;
+    return `"${g.label || cmd.target}" click korlam${mons.length > 1 ? " (" + mon.name + ")" : ""} [vision: ${g.provider || "free lane"}].`;
   }
-  if (lastErr) return "Screen dekhe khujte parlam na: " + (lastErr.message || lastErr);
+  if (lastErr) return "Screen dekhe khujte parlam na (" + (lastErr.message || lastErr) + "). Rate-limit hole ektu pore abar bolun — blind retry kori nai.";
   return `"${cmd.target}" screen-e khuje pelam na — window ta samne ene abar bolun.`;
 }
