@@ -1,0 +1,75 @@
+name: Release Doivo Desktop (macOS + Linux)
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Existing release tag to upload assets to"
+        default: "v0.1.0"
+        required: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bundles: dmg
+            label: macos-arm64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            bundles: dmg
+            label: macos-x64
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: appimage,deb
+            label: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "${{ matrix.target }}" }
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri, key: "${{ matrix.label }}" }
+
+      - name: Linux system deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev build-essential curl wget file
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run tauri build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} --config src-tauri/tauri.release.conf.json
+
+      - name: Stage assets + checksums
+        shell: bash
+        run: |
+          mkdir -p dist-release
+          find "src-tauri/target/${{ matrix.target }}/release/bundle" -type f \( -name "*.dmg" -o -name "*.AppImage" -o -name "*.deb" \) -exec cp {} dist-release/ \;
+          ls -la dist-release
+          test -n "$(ls dist-release)"
+          cd dist-release
+          if command -v sha256sum >/dev/null; then sha256sum * > "SHA256SUMS-${{ matrix.label }}.txt";
+          else shasum -a 256 * > "SHA256SUMS-${{ matrix.label }}.txt"; fi
+          cat "SHA256SUMS-${{ matrix.label }}.txt"
+
+      - name: Upload to GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "Doivo Desktop $TAG" --notes "Doivo Desktop $TAG — Windows, macOS and Linux builds."
+          gh release upload "$TAG" dist-release/* --clobber
+          gh release view "$TAG" --json assets -q '.assets[].name'

@@ -53,7 +53,10 @@
     "category": "Utility",
     "createUpdaterArtifacts": true,
     "icon": [
-      "icons/icon.png",
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
       "icons/icon.ico"
     ],
     "longDescription": "Doivo Desktop: floating assistant, Quick Ask (Ctrl+Space), built-in skills, ask-first safety. Free, no card, no key needed.",
@@ -84,7 +87,19 @@
     "copyright": "Copyright (c) 2026 Md Ayub Mondol / Doivo AI",
     "homepage": "https://doivoai.com",
     "license": "MIT",
-    "licenseFile": "../LICENSE"
+    "licenseFile": "../LICENSE",
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": "-"
+    },
+    "linux": {
+      "deb": {
+        "depends": []
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
   },
   "identifier": "com.doivoai.desktop",
   "plugins": {
