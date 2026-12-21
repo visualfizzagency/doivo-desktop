@@ -34,7 +34,8 @@ jobs:
       # must cover the FINAL (Authenticode-signed) installer, so it is
       # generated after SignPath signing below.
       - name: Build NSIS installer (unsigned)
-        run: npm run tauri build -- --bundles nsis --config "{\"bundle\":{\"createUpdaterArtifacts\":false}}"
+        shell: pwsh
+        run: npm run tauri build -- --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}' 
 
       - name: Upload unsigned installer artifact
         id: upload-unsigned

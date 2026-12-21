@@ -1,3 +1,4 @@
+mod input;
 use std::fs::OpenOptions;
 use std::io::Write;
 use tauri::{Manager, WindowEvent};
@@ -44,7 +45,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![audit_append])
+        .invoke_handler(tauri::generate_handler![audit_append, input::input_move, input::input_click, input::input_scroll, input::input_type, input::input_press])
         .setup(move |app| {
             // Quick Ask: Ctrl+Space anywhere.
             app.global_shortcut().register(quick)?;
