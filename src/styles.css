@@ -60,3 +60,10 @@ main{flex:1;min-width:0;display:flex}
 .mic-msg{color:var(--violet);font-weight:600}
 
 html.orb-mode,html.orb-mode body{background:transparent!important}
+
+.overlay{position:fixed;inset:0;background:transparent;cursor:crosshair}
+.overlay svg{position:absolute;inset:0}
+.ink-label{position:absolute;transform:translate(-50%,-120%);background:rgba(255,255,255,.92);padding:3px 10px;border-radius:8px;font-weight:700;box-shadow:0 2px 10px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap}
+.ink-tools{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:rgba(255,255,255,.95);padding:8px 10px;border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.25);font-size:12px}
+.ink-tools button{padding:6px 10px;border-radius:8px}.ink-tools button.on{background:var(--violet);color:#fff}
+.ink-tools input[type=color]{width:34px;height:30px;padding:2px}.ink-tools input[type=range]{width:70px}

@@ -9,6 +9,8 @@ import { MicRecorder, micErrorMessage, listenOnce, isTauri, nativeMicStart, nati
 import { parseVoiceAction } from "./lib/actions.js";
 import { stripWake } from "./agent/voice.js";
 import { runVoiceAction } from "./lib/actions.js";
+import Overlay from "./Overlay.jsx";
+import {TaskQueue,isStopCommand} from "./lib/taskQueue.js";
 
 const route = () => location.hash.replace("#", "") || "main";
 
@@ -93,8 +95,13 @@ function Chat({ s, compact }) {
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
   useEffect(() => { localStorage.setItem("doivo-desktop-chat", JSON.stringify(msgs.slice(-200))); }, [msgs]);
 
-  async function send(text, viaVoice) {
-    const q = (text ?? input).trim(); if (!q || busy) return;
+  const queueRef=useRef(null);
+  if(!queueRef.current)queueRef.current=new TaskQueue(async(item,ctl)=>{await sendNow(item.text,item.viaVoice,ctl)});
+  function send(text, viaVoice){const q=(text??input).trim();if(!q)return;
+    if(isStopCommand(q)){queueRef.current.stop();contRef.current=false;setContinuous(false);setBusy(false);setMicMsg("Stopped.");return}
+    setInput("");queueRef.current.enqueue({text:q,viaVoice});}
+  async function sendNow(text, viaVoice, ctl) {
+    const q = (text ?? "").trim(); if (!q) return;
     const acted = await runVoiceAction(q).catch(() => null);
     if (acted) { setInput(""); setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: acted }]); audit("voice-action", q.slice(0,120)); if (viaVoice) speakReply(acted); return; }
     const check = classifyAction(q, s);
@@ -106,7 +113,7 @@ function Chat({ s, compact }) {
     try {
       const reply = await askDoivo(
         [{ role: "system", content: systemPrompt(s) }, ...history],
-        { gatewayUrl: s.gatewayUrl, byok: s, onToken: (t) =>
+        { gatewayUrl: s.gatewayUrl, byok: s, signal: ctl?.signal, onToken: (t) =>
             setMsgs([...history, { role: "assistant", content: t }]) });
       setMsgs([...history, { role: "assistant", content: reply }]);
       if (viaVoice) speakReply(reply);
@@ -152,10 +159,10 @@ function Chat({ s, compact }) {
         <button type="button" className={"mic" + (continuous ? " rec" : "")}
           onClick={toggleContinuous} aria-label="Continuous listening"
           title="Continuous: bollei shunbe, tap lagbe na">{continuous ? "◉" : "◎"}</button>
-        <button className="primary" disabled={busy}>{busy ? "…" : "Ask"}</button>
+        <button className="primary">{busy ? "Queue" : "Ask"}</button>{busy&&<button type="button" onClick={()=>send("stop")}>Stop</button>}
       </form>
       {micMsg && <p className="fine mic-msg" role="status">{micMsg}</p>}
-      <p className="fine">Free · $0 · no key needed · Esc Esc stops any action</p>
+      <p className="fine">Free · $0 · no key needed · Ctrl+Shift+D drawing overlay · say stop to interrupt</p>
     </div>
   );
 }
@@ -294,7 +301,8 @@ export default function App() {
     return () => { removeEventListener("hashchange", on); removeEventListener("keydown", key); };
   }, [s.assistantName]);
 
-  useEffect(() => { document.documentElement.classList.toggle("orb-mode", view === "orb"); }, [view]);
+  useEffect(() => { document.documentElement.classList.toggle("orb-mode", view === "orb"||view==="overlay"); }, [view]);
+  if (view === "overlay") return <Overlay />;
   if (view === "orb") return <Orb />;
   if (view === "quick") return (
     <div className="quick">

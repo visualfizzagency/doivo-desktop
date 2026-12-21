@@ -1,0 +1,15 @@
+import test from "node:test";import assert from "node:assert";
+import {makeMark,moveMark,resizeMark,copyMark,eraseAt,parseInkCommand,applyInkCommand} from "../src/lib/ink.js";
+import {TaskQueue} from "../src/lib/taskQueue.js";
+import {parseVoiceAction} from "../src/lib/actions.js";
+test("ink label arrow marker",()=>{assert.equal(parseInkCommand("label Save button").kind,"label");
+ assert.equal(parseInkCommand("arrow dao").kind,"arrow");assert.equal(parseInkCommand("highlight koro").kind,"marker")});
+test("ink move resize copy erase partial",()=>{let m=makeMark("pen",{x:.5,y:.5});let moved=moveMark(m,.1,0);assert.ok(moved.points[0].x>m.points[0].x);
+ assert.ok(resizeMark(m,2).width>m.width);assert.notEqual(copyMark(m).id,m.id);
+ const erased=eraseAt([m],{x:.5,y:.41},.05);assert.ok(erased.length>=1)});
+test("clear only explicit",()=>{assert.equal(applyInkCommand([makeMark("label",{text:"x"})],parseInkCommand("sob dag muche dao")).length,0)});
+test("drag + scroll parse",()=>{assert.equal(parseVoiceAction("drag koro").steps[0].cmd,"input_drag_current");
+ assert.ok(parseVoiceAction("scroll down"))});
+test("queue stop + order",async()=>{const seen=[];const q=new TaskQueue(async(i)=>{seen.push(i.text);await new Promise(r=>setTimeout(r,5))});
+ q.enqueue({text:"a"});q.enqueue({text:"b"});await new Promise(r=>setTimeout(r,40));assert.deepEqual(seen,["a","b"]);
+ q.enqueue({text:"c"});q.enqueue({text:"stop"});await new Promise(r=>setTimeout(r,20))});

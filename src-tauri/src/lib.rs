@@ -34,22 +34,29 @@ fn audit_append(app: tauri::AppHandle, event: String, detail: String) -> Result<
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let quick = Shortcut::new(Some(Modifiers::CONTROL), Code::Space);
+    let draw = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyD);
     tauri::Builder::default()
         .plugin(tauri_plugin_process::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
-                    if shortcut == &quick && event.state() == ShortcutState::Pressed {
-                        toggle_quick(app);
+                    if event.state() != ShortcutState::Pressed { return; }
+                    if shortcut == &quick { toggle_quick(app); }
+                    if shortcut == &draw {
+                        if let Some(w) = app.get_webview_window("overlay") {
+                            let vis = w.is_visible().unwrap_or(false);
+                            if vis { let _ = w.set_ignore_cursor_events(true); let _ = w.hide(); }
+                            else { let _ = w.show(); let _ = w.set_ignore_cursor_events(false); let _ = w.set_focus(); }
+                        }
                     }
                 })
                 .build(),
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![audit_append, input::input_move, input::input_click, input::input_scroll, input::input_type, input::input_press, input::open_target, input::input_click_current, input::input_move_center, voice::mic_start, voice::mic_stop, voice::mic_level, voice::mic_listen, voice::speak])
+        .invoke_handler(tauri::generate_handler![audit_append, input::input_move, input::input_click, input::input_scroll, input::input_type, input::input_press, input::open_target, input::input_click_current, input::input_move_center, input::input_drag_current, input::screen_probe, voice::mic_start, voice::mic_stop, voice::mic_level, voice::mic_listen, voice::speak])
         .setup(move |app| {
             // Quick Ask: Ctrl+Space anywhere.
-            app.global_shortcut().register(quick)?;
+            app.global_shortcut().register(quick)?; let _ = app.global_shortcut().register(draw); if let Some(o)=app.get_webview_window("overlay"){let _=o.set_ignore_cursor_events(true);}
             // Orb sits bottom-right above the taskbar.
             if let Some(orb) = app.get_webview_window("orb") {
                 if let Ok(Some(monitor)) = orb.current_monitor() {

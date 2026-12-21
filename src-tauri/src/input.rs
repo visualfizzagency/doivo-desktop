@@ -105,6 +105,8 @@ mod win {
         send(&seq)
     }
 
+    pub fn click_down()->Result<(),String>{send(&[mouse(0,0,0,MOUSEEVENTF_LEFTDOWN)])}
+    pub fn click_up()->Result<(),String>{send(&[mouse(0,0,0,MOUSEEVENTF_LEFTUP)])}
     pub fn scroll(notches: i32) -> Result<(), String> {
         send(&[mouse(0, 0, notches * 120, MOUSEEVENTF_WHEEL)])
     }
@@ -260,6 +262,8 @@ pub mod demo {
     pub fn move_to(x: i32, y: i32) -> Result<(), String> { super::win::move_to(x, y) }
     pub fn click(x: i32, y: i32) -> Result<(), String> { super::win::click(x, y, false, false) }
     pub fn type_text(text: &str) -> Result<(), String> { super::win::type_text(text) }
+    pub fn click_down()->Result<(),String>{send(&[mouse(0,0,0,MOUSEEVENTF_LEFTDOWN)])}
+    pub fn click_up()->Result<(),String>{send(&[mouse(0,0,0,MOUSEEVENTF_LEFTUP)])}
     pub fn scroll(notches: i32) -> Result<(), String> { super::win::scroll(notches) }
 }
 
@@ -352,3 +356,25 @@ fn program_files_scan(app: &str, exe: &str) -> Option<String> {
     }
     None
 }
+
+#[tauri::command]
+pub fn input_drag_current(dx:i32,dy:i32)->Result<(),String>{
+ #[cfg(windows)]{use windows_sys::Win32::Foundation::POINT;use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+  let mut pt=POINT{x:0,y:0};if unsafe{GetCursorPos(&mut pt)}==0{return Err("cursor unknown".into())}
+  // down, stepped move (apps need intermediate moves), up
+  win::click_down()?;for i in 1..=12{win::move_to(pt.x+dx*i/12,pt.y+dy*i/12)?;std::thread::sleep(std::time::Duration::from_millis(25))}win::click_up()}
+ #[cfg(not(windows))]{let _=(dx,dy);Err("Windows only".into())}}
+/// Verify-step probe: cursor, foreground title, sampled screen hash.
+/// No pixels leave the PC — only a hash for change detection.
+#[tauri::command]
+pub fn screen_probe()->Result<serde_json::Value,String>{
+ #[cfg(windows)]{use windows_sys::Win32::Foundation::POINT;use windows_sys::Win32::Graphics::Gdi::{GetDC,GetPixel,ReleaseDC};use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos,GetForegroundWindow,GetSystemMetrics,GetWindowTextW,SM_CXSCREEN,SM_CYSCREEN};
+  let mut pt=POINT{x:0,y:0};unsafe{GetCursorPos(&mut pt)};
+  let hwnd=unsafe{GetForegroundWindow()};let mut buf=[0u16;256];let n=unsafe{GetWindowTextW(hwnd,buf.as_mut_ptr(),256)};
+  let title=String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+  let (w,h)=unsafe{(GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN))};
+  let dc=unsafe{GetDC(std::ptr::null_mut())};let mut hash:u64=1469598103934665603;
+  for gy in 0..18{for gx in 0..32{let c=unsafe{GetPixel(dc,w*gx/32,h*gy/18)};hash^=c as u64;hash=hash.wrapping_mul(1099511628211)}}
+  unsafe{ReleaseDC(std::ptr::null_mut(),dc)};
+  Ok(serde_json::json!({"cursor":[pt.x,pt.y],"foreground":title,"screen":[w,h],"hash":hash.to_string()}))}
+ #[cfg(not(windows))]{Err("Windows only".into())}}

@@ -39,6 +39,21 @@
         "url": "index.html#main",
         "visible": false,
         "width": 1080
+      },
+      {
+        "alwaysOnTop": true,
+        "decorations": false,
+        "fullscreen": true,
+        "label": "overlay",
+        "resizable": false,
+        "shadow": false,
+        "skipTaskbar": true,
+        "title": "Doivo Ink",
+        "transparent": true,
+        "url": "index.html#overlay",
+        "visible": false,
+        "width": 1280,
+        "height": 720
       }
     ]
   },
@@ -114,5 +129,5 @@
     }
   },
   "productName": "Doivo Desktop",
-  "version": "0.1.5"
+  "version": "0.2.0"
 }

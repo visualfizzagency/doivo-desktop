@@ -20,6 +20,7 @@ const OPEN = [
 ];
 const isOpen = (q) =>
   /(open|kholo|khul|chalu|চালু|খোল|খুল|jao|যাও|go to|niye jao|নিয়ে যাও)/i.test(q);
+import {parseInkCommand,applyInkCommand,loadInk,saveInk} from "./ink.js";
 const press = (combo) => ({ cmd: "input_press", args: { combo } });
 const type = (text) => ({ cmd: "input_type", args: { text } });
 const wait = (ms) => ({ cmd: "__wait", args: { ms } });
@@ -43,6 +44,9 @@ export function parseVoiceAction(q) {
   if (isOpen(t)) for (const [re, target, reply] of OPEN)
     if (re.test(t)) return { hideFirst: true, reply,
       steps: [{ cmd: "open_target", args: { target } }] };
+  const ink=parseInkCommand(t);
+  if(ink)return{ink,reply:ink.op==="clear"?"Sob dag muche dilam.":"Screen-e dag dilam.",steps:[]};
+  if(/(drag|tene nao|টেনে)/i.test(t))return{hideFirst:true,reply:"Drag korlam.",steps:[{cmd:"input_drag_current",args:{dx:240,dy:0}}]};
   if (/(porer tab|next tab|পরের ট্যাব)/i.test(t))
     return { hideFirst: true, reply: "Porer tab-e gelam.", steps: [press("ctrl+tab")] };
   if (/(ager tab|previous tab|আগের ট্যাব)/i.test(t))
@@ -115,11 +119,14 @@ export async function runVoiceAction(q) {
   const plan = parseVoiceAction(q);
   if (!plan) return null;
   try {
+    if(plan.ink){saveInk(applyInkCommand(loadInk(),plan.ink));try{const {WebviewWindow}=await import("@tauri-apps/api/webviewWindow");const w=await WebviewWindow.getByLabel("overlay");if(w){if(plan.ink.op==="hide")await w.hide();else await w.show()}}catch{}return plan.reply}
+    let before=null;try{before=await invoke("screen_probe",{})}catch{}
     if (plan.hideFirst) { await hideSelf(); await new Promise((r) => setTimeout(r, 400)); }
     for (const s of plan.steps) {
       if (s.cmd === "__wait") { await new Promise((r) => setTimeout(r, s.args.ms)); continue; }
       await invoke(s.cmd, s.args);
     }
+    try{const after=await invoke("screen_probe",{});if(before&&after&&before.hash===after.hash&&/type|comment|search/i.test(q))return plan.reply+" (screen change bujhlam na, check korun)";}catch{}
     return plan.reply;
   } catch (e) { return "Action ta korte parlam na: " + (e?.message || e); }
 }
