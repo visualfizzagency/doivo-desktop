@@ -10,7 +10,8 @@ import { parseVoiceAction } from "./lib/actions.js";
 import { stripWake } from "./agent/voice.js";
 import { runVoiceAction } from "./lib/actions.js";
 import Overlay from "./Overlay.jsx";
-import {TaskQueue,isStopCommand} from "./lib/taskQueue.js";
+import {TaskQueue,isStopCommand,isPauseCommand,isResumeCommand} from "./lib/taskQueue.js";
+import {parseMemoryCommand,addMemory,loadMemory,editMemory,deleteMemory,clearMemory,memoryPrompt,loadCheckpoints,saveCheckpoint,deleteCheckpoint,clearCheckpoints} from "./lib/memory.js";
 import {parseGroundCommand,runGroundCommand} from "./lib/vision.js";
 import {loadInk,saveInk,makeMark} from "./lib/ink.js";
 
@@ -98,12 +99,18 @@ function Chat({ s, compact, update }) {
   useEffect(() => { localStorage.setItem("doivo-desktop-chat", JSON.stringify(msgs.slice(-200))); }, [msgs]);
 
   const queueRef=useRef(null);const visionOkRef=useRef(false);
-  if(!queueRef.current)queueRef.current=new TaskQueue(async(item,ctl)=>{await sendNow(item.text,item.viaVoice,ctl)});
+  if(!queueRef.current)queueRef.current=new TaskQueue(async(item,ctl)=>{await sendNow(item.text,item.viaVoice,ctl)},snap=>{if(snap.current||snap.pending.length)saveCheckpoint({id:'queue',...snap});else deleteCheckpoint('queue')});
   function send(text, viaVoice){const q=(text??input).trim();if(!q)return;
     if(isStopCommand(q)){queueRef.current.stop();contRef.current=false;setContinuous(false);setBusy(false);setMicMsg("Stopped.");return}
+    if(isPauseCommand(q)){queueRef.current.pause();setMicMsg("Paused — 'chalao' bolle resume hobe.");return}
+    if(isResumeCommand(q)){queueRef.current.resume();setMicMsg("Resumed.");return}
     setInput("");queueRef.current.enqueue({text:q,viaVoice});}
   async function sendNow(text, viaVoice, ctl) {
     const q = (text ?? "").trim(); if (!q) return;
+    const mem = parseMemoryCommand(q);
+    if (mem) { addMemory(mem); const reply = "Mone rakhlam: " + mem;
+      setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: reply }]);
+      audit("memory-add", mem.slice(0, 120)); if (viaVoice) speakReply(reply); return; }
     const ground = parseGroundCommand(q);
     if (ground) {
       if (!s.screenVisionConsent && !visionOkRef.current) {
@@ -141,7 +148,7 @@ function Chat({ s, compact, update }) {
     audit("ask", q.slice(0, 120));
     try {
       const reply = await askDoivo(
-        [{ role: "system", content: systemPrompt(s) }, ...history],
+        [{ role: "system", content: systemPrompt(s) + memoryPrompt() }, ...history],
         { gatewayUrl: s.gatewayUrl, byok: s, signal: ctl?.signal, onToken: (t) =>
             setMsgs([...history, { role: "assistant", content: t }]) });
       setMsgs([...history, { role: "assistant", content: reply }]);
@@ -283,6 +290,7 @@ function Settings({ s, update }) {
         {s.byokApiKey && <button onClick={() =>
           update({ byokApiKey: "", byokPreset: "none" })}>Remove my key</button>}
       </>}
+      <MemoryPanel />
       <h3>Audit log</h3>
       <button onClick={() => setRows(loadAudit())}>Refresh</button>
       <ul className="audit">{rows.slice(0, 30).map((r, i) =>
@@ -293,6 +301,28 @@ function Settings({ s, update }) {
 }
 
 
+function MemoryPanel() {
+  const [rows, setRows] = useState(loadMemory);
+  const [cps, setCps] = useState(loadCheckpoints);
+  const [draft, setDraft] = useState("");
+  return (<>
+    <h3>Memory (local only — view / edit / delete)</h3>
+    <p className="fine">Voice: "mone rakho …" bollei save hobe. Ekhane edit/delete korte parben.</p>
+    <label>Add memory<input value={draft} onChange={(e) => setDraft(e.target.value)} /></label>
+    <button disabled={!draft.trim()} onClick={() => { setRows(addMemory(draft)); setDraft(""); }}>Save memory</button>
+    <ul className="audit">{rows.map((r) => (
+      <li key={r.id}><input defaultValue={r.text} onBlur={(e) => setRows(editMemory(r.id, e.target.value))} />
+        <button onClick={() => setRows(deleteMemory(r.id))}>Delete</button></li>))}
+      {rows.length === 0 && <li>No memory saved.</li>}</ul>
+    {rows.length > 0 && <button onClick={() => setRows(clearMemory())}>Delete all memory</button>}
+    <h3>Task checkpoints</h3>
+    <ul className="audit">{cps.map((c) => (
+      <li key={c.id}>{new Date(c.ts).toLocaleString()} — current: {c.current || "-"}; pending: {(c.pending || []).join(" | ") || "-"}
+        <button onClick={() => setCps(deleteCheckpoint(c.id))}>Delete</button></li>))}
+      {cps.length === 0 && <li>No checkpoint.</li>}</ul>
+    {cps.length > 0 && <button onClick={() => setCps(clearCheckpoints())}>Clear checkpoints</button>}
+  </>);
+}
 function VoiceWorkflows({ s, update }) {
   const tips = suggestions({ hour: new Date().getHours(), calendarToday: [1], repeatedTask: { name: "Export poster", count: 3 }, downloadsCount: 25 });
   return (

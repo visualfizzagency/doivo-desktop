@@ -131,6 +131,10 @@ mod win {
             "f5" => 0x74,
             "plus" | "equal" => 0xBB,
             "minus" => 0xBD,
+            "bracketleft" => 0xDB,
+            "bracketright" => 0xDD,
+            "0" => 0x30,
+            "1" => 0x31,
             "alt" => VK_MENU,
             "shift" => VK_SHIFT,
             "enter" | "return" => VK_RETURN,
@@ -459,4 +463,18 @@ fn base64_encode(data: &[u8]) -> String {
         out.push(if chunk.len() > 2 { T[(b[2] & 63) as usize] as char } else { '=' });
     }
     out
+}
+
+#[tauri::command]
+pub fn input_move_relative(dx: i32, dy: i32) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::POINT;
+        use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+        let mut pt = POINT { x: 0, y: 0 };
+        if unsafe { GetCursorPos(&mut pt) } == 0 { return Err("cursor unknown".into()); }
+        win::move_to(pt.x + dx, pt.y + dy)
+    }
+    #[cfg(not(windows))]
+    { let _ = (dx, dy); Err("Windows only".into()) }
 }

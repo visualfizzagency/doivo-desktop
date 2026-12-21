@@ -78,7 +78,7 @@ pub fn mic_stop() -> Result<String, String> {
     Ok(wav_base64(&s, rec.rate))
 }
 
-/// Continuous: record until 1.2s silence after speech (max 15s, idle 25s).
+/// Continuous: record until 0.8s silence after speech (max 15s, idle 25s).
 #[tauri::command]
 pub async fn mic_listen() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(|| {
@@ -90,7 +90,7 @@ pub async fn mic_listen() -> Result<String, String> {
                 let tail = &s[s.len().saturating_sub(4096)..];
                 if tail.is_empty() { 0.0 } else { (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt() } };
             if rms > 0.012 { if spoke.is_none() { spoke = Some(Instant::now()); } last_loud = Instant::now(); }
-            if spoke.is_some() && last_loud.elapsed() > Duration::from_millis(1200) { break; }
+            if spoke.is_some() && last_loud.elapsed() > Duration::from_millis(800) { break; }
             if spoke.is_none() && t0.elapsed() > Duration::from_secs(25) {
                 let _ = slot().lock().unwrap().take(); return Ok(String::new()); }
             if t0.elapsed() > Duration::from_secs(15) && spoke.is_some() { break; }

@@ -1,8 +1,8 @@
 // Ask-first safety: classify an intended action, decide if it needs a confirm gate.
 const RULES = [
-  ["delete", /\b(delete|remove|erase|format|uninstall)\b/i],
-  ["send", /\b(send|email|message|post|publish|submit)\b/i],
-  ["pay", /\b(pay|buy|purchase|checkout|transfer money)\b/i],
+  ["delete", /\b(delete|remove|erase|format|uninstall)\b|মুছে|ডিলিট/i],
+  ["send", /\b(send|email|message|post|publish|submit)\b|পাঠাও|পাঠিয়ে/i],
+  ["pay", /\b(pay|buy|purchase|checkout|transfer money)\b|টাকা পাঠা/i],
   ["install", /\b(install|download and run)\b/i],
   ["password", /\b(password|passcode|pin)\b/i],
   ["otp", /\b(otp|verification code|2fa)\b/i],

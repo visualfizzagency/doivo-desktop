@@ -65,6 +65,27 @@ export function parseVoiceAction(q) {
     return { hideFirst: true, reply: "Refresh korlam.", steps: [press("f5")] };
   if (/^(back|pichone jao|পিছনে যাও)/i.test(t))
     return { hideFirst: true, reply: "Pichone gelam.", steps: [press("alt+left")] };
+  // Creative precision (Figma/Photoshop): 1px/10px nudge, align, layer, brush
+  m = t.match(/(?:mouse|মাউস)\s+(\d+)\s*(?:px|pixel)?\s*(dan|right|ডান|bam|left|বাম|upore|up|উপরে|niche|down|নিচে)/i);
+  if (m) { const n = Math.min(2000, +m[1]), d = m[2].toLowerCase();
+    const dx = /dan|right|ডান/.test(d) ? n : /bam|left|বাম/.test(d) ? -n : 0;
+    const dy = /upore|up|উপরে/.test(d) ? -n : /niche|down|নিচে/.test(d) ? n : 0;
+    return { hideFirst: true, reply: `Mouse ${n}px soralam.`, steps: [{ cmd: "input_move_relative", args: { dx, dy } }] }; }
+  m = t.match(/(?:nudge|sorao|সরাও)\s*(\d+)?\s*(?:px)?\s*(dan|right|ডান|bam|left|বাম|upore|up|উপরে|niche|down|নিচে)/i);
+  if (m) { const big = (+m[1] || 1) >= 10, d = m[2].toLowerCase();
+    const key = /dan|right|ডান/.test(d) ? "right" : /bam|left|বাম/.test(d) ? "left" : /upore|up|উপরে/.test(d) ? "up" : "down";
+    return { hideFirst: true, reply: big ? "10px soralam." : "1px soralam.",
+      steps: [press(big ? "shift+" + key : key)] }; }
+  if (/(align left|bame align)/i.test(t)) return { hideFirst: true, reply: "Align left (Alt+A).", steps: [press("alt+a")] };
+  if (/(align center|majhe align|center align)/i.test(t)) return { hideFirst: true, reply: "Align center (Alt+H).", steps: [press("alt+h")] };
+  if (/(align right|dane align)/i.test(t)) return { hideFirst: true, reply: "Align right (Alt+D).", steps: [press("alt+d")] };
+  if (/(duplicate layer|layer duplicate|copy layer)/i.test(t)) return { hideFirst: true, reply: "Layer duplicate (Ctrl+J).", steps: [press("ctrl+j")] };
+  if (/(group koro|group it|গ্রুপ)/i.test(t) && t.length < 30) return { hideFirst: true, reply: "Group (Ctrl+G).", steps: [press("ctrl+g")] };
+  if (/(ungroup)/i.test(t)) return { hideFirst: true, reply: "Ungroup (Ctrl+Shift+G).", steps: [press("ctrl+shift+g")] };
+  if (/(brush boro|brush size boro)/i.test(t)) return { hideFirst: true, reply: "Brush boro.", steps: [press("bracketright")] };
+  if (/(brush choto|brush size choto)/i.test(t)) return { hideFirst: true, reply: "Brush choto.", steps: [press("bracketleft")] };
+  if (/(zoom fit|fit screen|purota dekhao)/i.test(t)) return { hideFirst: true, reply: "Zoom fit (Ctrl+0).", steps: [press("ctrl+0")] };
+  if (/(zoom 100|actual size)/i.test(t)) return { hideFirst: true, reply: "Zoom 100% (Ctrl+1).", steps: [press("ctrl+1")] };
   if (/(double click|ডাবল ক্লিক)/i.test(t))
     return { hideFirst: true, reply: "Double click korlam.",
       steps: [{ cmd: "input_click_current", args: { right: false, double: true } }] };

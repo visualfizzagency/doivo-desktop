@@ -27,7 +27,7 @@ export function micErrorMessage(e) {
 export const STT_LANGUAGE = "bn";
 export const STT_PROMPT =
   "Bangla/Banglish voice commands: Illustrator kholo, Photoshop kholo, " +
-  "Facebook-e jao, comment likho, porer tab, click koro, scroll niche, " +
+  "Facebook-e jao, comment likho, porer tab, click koro, scroll niche, Save button-e click koro, ektu thamo, chalao, mone rakho, mouse 10px dane, " +
   "ইলাস্ট্রেটর খোলো, ফেসবুকে যাও, কমেন্ট লেখো।";
 
 export async function transcribe(blob, gatewayUrl = DEFAULT_GATEWAY_URL) {
@@ -89,7 +89,7 @@ export async function listenOnce(gatewayUrl, { isCancelled } = {}) {
       const rms = Math.sqrt(sum / buf.length);
       const now = Date.now();
       if (rms > 0.015) { if (!spokeAt) spokeAt = now; lastLoud = now; }
-      if (spokeAt && now - lastLoud > 1400) break;
+      if (spokeAt && now - lastLoud > 900) break;
       if (!spokeAt && now - t0 > 20000) { rec.cancel(); return ""; } // idle reset
       if (now - t0 > 15000 && spokeAt) break;
       await new Promise((r) => setTimeout(r, 90));

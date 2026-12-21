@@ -23,3 +23,13 @@ Usage: Ctrl+Space composer; mic/continuous; say "label Save", "arrow dao",
 - Limits: vision accuracy is model-dependent (small/dense UI can miss);
   free-lane rate limits can make grounding wait; capture/click Windows-only;
   real multi-monitor + mic test on user's PC still pending.
+
+## v0.3.1 — pause/resume, memory/checkpoints, creative precision
+- "ektu thamo" = pause queue, "chalao" = resume; stop still aborts.
+- "mone rakho X" saves local memory; Settings view/edit/delete memory +
+  task checkpoints (queue snapshot survives restart, delete anytime).
+- Creative: "mouse 25px dane", "nudge 10 dan" (Shift+arrow), align left/
+  center/right, duplicate layer, group/ungroup, brush boro/choto, zoom fit/100.
+- Voice latency: silence endpoint 1.2s -> 0.8s native (0.9s web), STT prompt
+  extended with Banglish command vocabulary. Safety gates: Bangla send/delete/pay.
+- Stack audit + C#/.NET tradeoff: STACK-AUDIT.md (no forced rewrite).
