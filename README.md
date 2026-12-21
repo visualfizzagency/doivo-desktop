@@ -15,6 +15,11 @@ Releases are draft-only until the owner approves publishing.
   (`https://doivo-gateway.loomreply.workers.dev`, full provider pool;
   changeable in Settings) → Kilo no-key → Pollinations no-key fallback.
   Free, $0, no key needed; model name never shown in chat.
+- **BYOK (optional)**: Settings → Your own API key — OpenRouter / Groq /
+  Gemini / any OpenAI-compatible base URL + model + key. When set it is the
+  first lane for better results, free pool stays as fallback. Key stored
+  only in local app storage, sent only to that provider, masked in UI,
+  removable any time.
 - **Custom assistant name + wake phrase**, language auto (reply in user's
   language), saved locally.
 - **Skills**: core 5 (research, coding, writing, data-math, document) built in

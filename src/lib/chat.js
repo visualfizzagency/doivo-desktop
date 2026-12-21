@@ -1,4 +1,5 @@
-// Chat lanes: Doivo gateway (full provider pool, default) -> Kilo no-key -> Pollinations no-key.
+// Chat lanes: BYOK (user key, if set) -> Doivo gateway pool -> Kilo -> Pollinations.
+import { resolveByok } from "./byok.js";
 // Same lanes as the website. Model name is never shown in chat.
 async function openAICompat(url, model, messages, headers = {}, onToken) {
   const r = await fetch(url, {
@@ -26,8 +27,10 @@ async function openAICompat(url, model, messages, headers = {}, onToken) {
 }
 
 export const DEFAULT_GATEWAY_URL = "https://doivo-gateway.loomreply.workers.dev";
-export async function askDoivo(messages, { gatewayUrl = DEFAULT_GATEWAY_URL, onToken } = {}) {
+export async function askDoivo(messages, { gatewayUrl = DEFAULT_GATEWAY_URL, byok = null, onToken } = {}) {
   const lanes = [];
+  const own = resolveByok(byok || {});
+  if (own) lanes.push(() => openAICompat(own.url, own.model, messages, own.headers, onToken));
   if (gatewayUrl) lanes.push(() =>
     openAICompat(gatewayUrl.replace(/\/$/, "") + "/v1/chat/completions", "doivo/free", messages, {}, onToken));
   lanes.push(() => openAICompat("https://ai-gateway.kilo.ai/api/v1/chat/completions", "kilo-auto/free", messages, {}, onToken));

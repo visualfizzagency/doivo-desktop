@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { askDoivo, systemPrompt } from "./lib/chat.js";
 import { CORE_SKILLS, OPTIONAL_SKILLS, loadSettings, saveSettings } from "./lib/settings.js";
+import { BYOK_PRESETS, maskKey } from "./lib/byok.js";
 import { audit, classifyAction, loadAudit } from "./lib/safety.js";
 import { WORKFLOW_TEMPLATES, planWorkflow } from "./agent/macros.js";
 import { suggestions } from "./agent/proactive.js";
@@ -55,7 +56,7 @@ function Chat({ s, compact }) {
     try {
       const reply = await askDoivo(
         [{ role: "system", content: systemPrompt(s) }, ...history],
-        { gatewayUrl: s.gatewayUrl, onToken: (t) =>
+        { gatewayUrl: s.gatewayUrl, byok: s, onToken: (t) =>
             setMsgs([...history, { role: "assistant", content: t }]) });
       setMsgs([...history, { role: "assistant", content: reply }]);
     } catch (e) {
@@ -155,6 +156,34 @@ function Settings({ s, update }) {
       <label>Doivo gateway URL (brain — full provider pool)
         <input value={s.gatewayUrl} placeholder="https://…workers.dev"
           onChange={(e) => update({ gatewayUrl: e.target.value })} /></label>
+      <h3>Your own API key (optional, better results)</h3>
+      <p className="fine">Add your own model API and it becomes the first lane; the free
+        Doivo pool stays as fallback. Your key is stored only on this PC and sent
+        only to the provider you choose — never to Doivo.</p>
+      <label>Provider
+        <select value={s.byokPreset || "none"} onChange={(e) => {
+          const preset = BYOK_PRESETS[e.target.value];
+          update({ byokPreset: e.target.value,
+            ...(e.target.value !== "custom" && e.target.value !== "none"
+              ? { byokBaseUrl: preset.baseUrl, byokModel: preset.model } : {}) });
+        }}>
+          {Object.entries(BYOK_PRESETS).map(([id, pr]) =>
+            <option key={id} value={id}>{pr.label}</option>)}
+        </select></label>
+      {(s.byokPreset && s.byokPreset !== "none") && <>
+        <label>Base URL
+          <input value={s.byokBaseUrl} placeholder="https://…/v1"
+            onChange={(e) => update({ byokBaseUrl: e.target.value })} /></label>
+        <label>Model name
+          <input value={s.byokModel} placeholder="model-id"
+            onChange={(e) => update({ byokModel: e.target.value })} /></label>
+        <label>API key {s.byokApiKey ? `(${maskKey(s.byokApiKey)} saved)` : ""}
+          <input type="password" value={s.byokApiKey} placeholder="sk-…"
+            autoComplete="off"
+            onChange={(e) => update({ byokApiKey: e.target.value })} /></label>
+        {s.byokApiKey && <button onClick={() =>
+          update({ byokApiKey: "", byokPreset: "none" })}>Remove my key</button>}
+      </>}
       <h3>Audit log</h3>
       <button onClick={() => setRows(loadAudit())}>Refresh</button>
       <ul className="audit">{rows.slice(0, 30).map((r, i) =>

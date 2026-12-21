@@ -14,6 +14,7 @@ export const DEFAULTS = {
   gatewayUrl: DEFAULT_GATEWAY_URL, enabledSkills: [], permissionMode: "ask-first",
   alwaysConfirm: ["delete", "send", "pay", "install", "password", "otp", "uac"],
   blackoutApps: ["password-manager", "banking"], privateOffline: false, voiceMode: "push-to-talk", proactive: true, macros: [],
+  byokPreset: "none", byokBaseUrl: "", byokApiKey: "", byokModel: "",
   annotationColor: "#6D28D9", sessionLimitMinutes: 0, routines: [], customInstructions: "",
 };
 const KEY = "doivo-desktop-settings";
