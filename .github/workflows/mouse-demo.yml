@@ -39,12 +39,23 @@ jobs:
           $edge = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
           Start-Process $edge -ArgumentList "--no-first-run","--disable-extensions","--start-maximized","--kiosk",$page
           Start-Sleep -Seconds 8
-          $ff = Start-Process ffmpeg -PassThru -ArgumentList @(
+          $ff = Start-Process ffmpeg -PassThru -WindowStyle Hidden -ArgumentList @(
             "-y","-f","gdigrab","-framerate","30","-draw_mouse","1",
             "-video_size","$($b.Width)x$($b.Height)","-i","desktop",
             "-t","42","-c:v","libx264","-pix_fmt","yuv420p","-crf","20",
             "-preset","veryfast","mouse-demo.mp4")
           Start-Sleep -Seconds 2
+          # Bring Edge to the foreground so clicks/typing land in the browser,
+          # not in this terminal.
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public class Fg { [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+                            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int n); }
+          "@
+          $edgeProc = Get-Process msedge | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+          [Fg]::ShowWindow($edgeProc.MainWindowHandle, 3) | Out-Null
+          [Fg]::SetForegroundWindow($edgeProc.MainWindowHandle) | Out-Null
+          Start-Sleep -Seconds 1
           & src-tauri/target/release/examples/mouse_demo.exe $b.Width $b.Height
           $ff.WaitForExit()
           Get-Item mouse-demo.mp4 | Select-Object Name, Length
