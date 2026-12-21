@@ -1,4 +1,4 @@
-mod input;
+pub mod input;
 use std::fs::OpenOptions;
 use std::io::Write;
 use tauri::{Manager, WindowEvent};

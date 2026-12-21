@@ -1,0 +1,56 @@
+name: Mouse control demo (real Windows cursor)
+
+# Proof video: the app's own SendInput backend moves the real mouse on a
+# Windows runner, clicks into a browser text box, types Bangla+English and
+# clicks Post on a LOCAL demo page. No real account is touched.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  demo:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { workspaces: src-tauri }
+
+      - name: Build mouse demo harness (same SendInput code as the app)
+        shell: pwsh
+        run: cargo build --release --example mouse_demo --manifest-path src-tauri/Cargo.toml
+
+      - name: Ensure ffmpeg
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+          }
+          ffmpeg -version | Select-Object -First 1
+
+      - name: Record desktop while agent drives mouse and posts
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          Write-Host "Screen: $($b.Width)x$($b.Height)"
+          $page = "file:///" + ($PWD.Path -replace '\\','/') + "/demo/mouse-demo/post.html"
+          $edge = "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+          Start-Process $edge -ArgumentList "--no-first-run","--disable-extensions","--start-maximized","--kiosk",$page
+          Start-Sleep -Seconds 8
+          $ff = Start-Process ffmpeg -PassThru -ArgumentList @(
+            "-y","-f","gdigrab","-framerate","30","-draw_mouse","1",
+            "-video_size","$($b.Width)x$($b.Height)","-i","desktop",
+            "-t","42","-c:v","libx264","-pix_fmt","yuv420p","-crf","20",
+            "-preset","veryfast","mouse-demo.mp4")
+          Start-Sleep -Seconds 2
+          & src-tauri/target/release/examples/mouse_demo.exe $b.Width $b.Height
+          $ff.WaitForExit()
+          Get-Item mouse-demo.mp4 | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: doivo-mouse-control-video
+          path: mouse-demo.mp4
+          if-no-files-found: error

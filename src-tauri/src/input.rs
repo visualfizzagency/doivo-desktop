@@ -222,3 +222,13 @@ pub fn input_press(combo: String) -> Result<(), String> {
         Err("input control is Windows-only in this build".into())
     }
 }
+
+/// Plain (non-Tauri) wrappers over the same SendInput code path, used by
+/// the mouse-demo harness (examples/mouse_demo.rs) on a Windows CI runner.
+#[cfg(windows)]
+pub mod demo {
+    pub fn move_to(x: i32, y: i32) -> Result<(), String> { super::win::move_to(x, y) }
+    pub fn click(x: i32, y: i32) -> Result<(), String> { super::win::click(x, y, false, false) }
+    pub fn type_text(text: &str) -> Result<(), String> { super::win::type_text(text) }
+    pub fn scroll(notches: i32) -> Result<(), String> { super::win::scroll(notches) }
+}
