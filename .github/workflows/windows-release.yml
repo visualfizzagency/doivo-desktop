@@ -35,7 +35,7 @@ jobs:
       # generated after SignPath signing below.
       - name: Build NSIS installer (unsigned)
         shell: pwsh
-        run: npm run tauri build -- --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}' 
+        run: npm run tauri build -- --bundles nsis --config src-tauri/tauri.release.conf.json 
 
       - name: Upload unsigned installer artifact
         id: upload-unsigned
