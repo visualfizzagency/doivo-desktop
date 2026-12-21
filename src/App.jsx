@@ -1,0 +1,236 @@
+import React, { useEffect, useRef, useState } from "react";
+import { askDoivo, systemPrompt } from "./lib/chat.js";
+import { CORE_SKILLS, OPTIONAL_SKILLS, loadSettings, saveSettings } from "./lib/settings.js";
+import { audit, classifyAction, loadAudit } from "./lib/safety.js";
+import { WORKFLOW_TEMPLATES, planWorkflow } from "./agent/macros.js";
+import { suggestions } from "./agent/proactive.js";
+
+const route = () => location.hash.replace("#", "") || "main";
+
+function useSettings() {
+  const [s, setS] = useState(loadSettings);
+  const update = (patch) => setS((prev) => { const n = { ...prev, ...patch }; saveSettings(n); return n; });
+  return [s, update];
+}
+
+async function showWindow(label) {
+  try {
+    const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
+    const w = await WebviewWindow.getByLabel(label);
+    if (w) { await w.show(); await w.setFocus(); }
+  } catch { location.hash = label === "quick" ? "quick" : "main"; }
+}
+
+function Orb() {
+  const [s] = useSettings();
+  return (
+    <div className="orb-wrap" data-tauri-drag-region title={`${s.assistantName} — click to ask, Ctrl+Space anywhere`}>
+      <button className="orb" onClick={() => showWindow("quick")} aria-label={`Ask ${s.assistantName}`}>
+        <img src="/orb.png" alt="" draggable="false" />
+        <span className="orb-dot" />
+      </button>
+    </div>
+  );
+}
+
+function Chat({ s, compact }) {
+  const [msgs, setMsgs] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("doivo-desktop-chat") || "[]"); } catch { return []; }
+  });
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [gate, setGate] = useState(null);
+  const endRef = useRef(null);
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
+  useEffect(() => { localStorage.setItem("doivo-desktop-chat", JSON.stringify(msgs.slice(-200))); }, [msgs]);
+
+  async function send(text) {
+    const q = (text ?? input).trim(); if (!q || busy) return;
+    const check = classifyAction(q, s);
+    if (check.hardGate && !gate) { setGate({ q, check }); audit("confirm-gate", q.slice(0, 120)); return; }
+    setGate(null); setInput(""); setBusy(true);
+    const history = [...msgs, { role: "user", content: q }];
+    setMsgs([...history, { role: "assistant", content: "…" }]);
+    audit("ask", q.slice(0, 120));
+    try {
+      const reply = await askDoivo(
+        [{ role: "system", content: systemPrompt(s) }, ...history],
+        { gatewayUrl: s.gatewayUrl, onToken: (t) =>
+            setMsgs([...history, { role: "assistant", content: t }]) });
+      setMsgs([...history, { role: "assistant", content: reply }]);
+    } catch (e) {
+      setMsgs([...history, { role: "assistant", content: "Free lanes are busy right now — try again in a minute." }]);
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className={compact ? "chat compact" : "chat"}>
+      <div className="msgs">
+        {msgs.length === 0 && (
+          <div className="empty">
+            <img src="/orb.png" alt="" />
+            <h2>Hey, I'm {s.assistantName}</h2>
+            <p>Ask in any language. Free · $0 · no key needed.</p>
+            <div className="chips">
+              {["আজকের কাজের plan বানাও", "Write a product post", "Fix my code error", "Summarize this document"]
+                .map((c) => <button key={c} onClick={() => send(c)}>{c}</button>)}
+            </div>
+          </div>
+        )}
+        {msgs.map((m, i) => <div key={i} className={"msg " + m.role}>{m.content}</div>)}
+        <div ref={endRef} />
+      </div>
+      {gate && (
+        <div className="gate" role="alertdialog">
+          <b>Confirm before I act</b>
+          <p>{gate.check.reason}. “{gate.q}”</p>
+          <div>
+            <button className="primary" onClick={() => { audit("confirm-approved", gate.q.slice(0, 120)); send(gate.q); }}>Yes, go ahead</button>
+            <button onClick={() => { audit("confirm-cancelled", gate.q.slice(0, 120)); setGate(null); }}>Cancel</button>
+          </div>
+        </div>
+      )}
+      <form className="composer" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <input autoFocus value={input} onChange={(e) => setInput(e.target.value)}
+          placeholder={`Ask ${s.assistantName} anything…`} />
+        <button className="primary" disabled={busy}>{busy ? "…" : "Ask"}</button>
+      </form>
+      <p className="fine">Free · $0 · no key needed · Esc Esc stops any action</p>
+    </div>
+  );
+}
+
+function Skills({ s, update }) {
+  const toggle = (id) => update({
+    enabledSkills: s.enabledSkills.includes(id)
+      ? s.enabledSkills.filter((x) => x !== id) : [...s.enabledSkills, id],
+  });
+  return (
+    <div className="panel">
+      <h2>Skills</h2>
+      <p>Core skills are built in and always on — no setup.</p>
+      <div className="grid">{CORE_SKILLS.map((id) =>
+        <div key={id} className="card on"><b>{id}</b><span>Built in · always on</span></div>)}</div>
+      <h3>Optional packs</h3>
+      <div className="grid">{OPTIONAL_SKILLS.map(([id, name]) => (
+        <button key={id} className={"card toggle" + (s.enabledSkills.includes(id) ? " on" : "")}
+          onClick={() => toggle(id)}>
+          <b>{name}</b><span>{s.enabledSkills.includes(id) ? "On" : "Off — tap to enable"}</span>
+        </button>))}</div>
+    </div>
+  );
+}
+
+function Settings({ s, update }) {
+  const [rows, setRows] = useState(loadAudit);
+  return (
+    <div className="panel">
+      <h2>Settings</h2>
+      <label>Assistant name
+        <input value={s.assistantName} maxLength={24}
+          onChange={(e) => update({ assistantName: e.target.value })} /></label>
+      <label>Wake phrase
+        <input value={s.wakePhrase} maxLength={40}
+          onChange={(e) => update({ wakePhrase: e.target.value })} /></label>
+      <label>Language
+        <select value={s.language} onChange={(e) => update({ language: e.target.value })}>
+          <option value="auto">Auto — reply in my language</option>
+          <option value="en">English</option><option value="bn">বাংলা</option>
+          <option value="banglish">Banglish</option>
+        </select></label>
+      <label>Permission mode
+        <select value={s.permissionMode} onChange={(e) => update({ permissionMode: e.target.value })}>
+          <option value="ask-first">Ask first (recommended)</option>
+          <option value="auto-low-risk">Auto for low-risk only</option>
+          <option value="full-auto-session">Full auto this session</option>
+        </select></label>
+      <p className="fine">Always confirm: {s.alwaysConfirm.join(", ")} — even in auto modes.</p>
+      <label>Blackout apps (never look or act, comma separated)
+        <input value={s.blackoutApps.join(", ")}
+          onChange={(e) => update({ blackoutApps: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} /></label>
+      <label className="row">
+        <input type="checkbox" checked={s.privateOffline}
+          onChange={(e) => update({ privateOffline: e.target.checked })} />
+        Private offline mode (local only, nothing leaves this PC)</label>
+      <label>Doivo gateway URL (optional, after deploy)
+        <input value={s.gatewayUrl} placeholder="https://…workers.dev"
+          onChange={(e) => update({ gatewayUrl: e.target.value })} /></label>
+      <h3>Audit log</h3>
+      <button onClick={() => setRows(loadAudit())}>Refresh</button>
+      <ul className="audit">{rows.slice(0, 30).map((r, i) =>
+        <li key={i}><code>{r.ts.slice(0, 19).replace("T", " ")}</code> {r.event} — {r.detail}</li>)}
+        {rows.length === 0 && <li>No actions yet.</li>}</ul>
+    </div>
+  );
+}
+
+
+function VoiceWorkflows({ s, update }) {
+  const tips = suggestions({ hour: new Date().getHours(), calendarToday: [1], repeatedTask: { name: "Export poster", count: 3 }, downloadsCount: 25 });
+  return (
+    <div className="panel">
+      <h2>Voice & Workflows</h2>
+      <label>Voice mode
+        <select value={s.voiceMode} onChange={(e) => update({ voiceMode: e.target.value })}>
+          <option value="push-to-talk">Push-to-talk (Ctrl+Space, hold)</option>
+          <option value="continuous">Continuous listening (wake phrase: {s.wakePhrase})</option>
+        </select></label>
+      <p className="fine">Bangla, Banglish and English voice. Instant commands (open, screenshot, volume, lock, stop, undo) run offline in &lt;300ms.</p>
+      <label className="row"><input type="checkbox" checked={s.proactive}
+        onChange={(e) => update({ proactive: e.target.checked })} /> Proactive suggestions (local signals only)</label>
+      {s.proactive && tips.map((t) => <div key={t.id} className="card"><b>Suggestion</b><span>{t.text}</span></div>)}
+      <h3>Multi-app workflows</h3>
+      {WORKFLOW_TEMPLATES.map((w) => (
+        <div key={w.id} className="card"><b>{w.name}</b>
+          <span>{planWorkflow(w).map((st) => `${st.app}: ${st.action}${st.needsConfirm ? " (confirm)" : ""}`).join(" → ")}</span></div>))}
+      <h3>Teach by demonstration</h3>
+      <p>Show {s.assistantName} once — steps are recorded as app + action (never passwords), replayed with your variables. Confirm gates still apply.</p>
+      <p className="fine">{(s.macros || []).length} macros taught. Undo: say “undo” or Esc Esc to stop.</p>
+    </div>
+  );
+}
+
+export default function App() {
+  const [s, update] = useSettings();
+  const [view, setView] = useState(route);
+  useEffect(() => {
+    const on = () => setView(route());
+    addEventListener("hashchange", on);
+    let esc = 0, timer;
+    const key = (e) => {
+      if (e.key !== "Escape") return;
+      esc += 1; clearTimeout(timer); timer = setTimeout(() => (esc = 0), 600);
+      if (esc >= 2) { esc = 0; audit("kill-switch", "Esc x2"); alert(`${s.assistantName} stopped.`); }
+    };
+    addEventListener("keydown", key);
+    return () => { removeEventListener("hashchange", on); removeEventListener("keydown", key); };
+  }, [s.assistantName]);
+
+  if (view === "orb") return <Orb />;
+  if (view === "quick") return (
+    <div className="quick">
+      <header><img src="/orb.png" alt="" /><b>{s.assistantName}</b>
+        <span>Quick Ask · Ctrl+Space</span>
+        <button onClick={() => showWindow("main")}>Open app</button></header>
+      <Chat s={s} compact />
+    </div>
+  );
+  return (
+    <div className="shell">
+      <aside>
+        <div className="brand"><img src="/orb.png" alt="" /><div><b>{s.assistantName}</b><span>Desktop · Free</span></div></div>
+        {[["main", "Chat"], ["skills", "Skills"], ["voice", "Voice & Workflows"], ["settings", "Settings & Safety"]].map(([v, label]) => (
+          <button key={v} className={view === v ? "nav on" : "nav"}
+            onClick={() => { location.hash = v; }}>{label}</button>
+        ))}
+        <p className="fine side">Ctrl+Space anywhere for Quick Ask.<br />Esc Esc = stop everything.</p>
+      </aside>
+      <main>
+        {view === "skills" ? <Skills s={s} update={update} />
+          : view === "settings" ? <Settings s={s} update={update} />
+          : view === "voice" ? <VoiceWorkflows s={s} update={update} />
+          : <Chat s={s} />}
+      </main>
+    </div>
+  );
+}

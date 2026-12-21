@@ -1,0 +1,32 @@
+{
+  "dependencies": {
+    "@tauri-apps/api": "^2.0.0",
+    "@tauri-apps/plugin-global-shortcut": "^2.0.0",
+    "@tauri-apps/plugin-updater": "^2.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.0.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "vite": "^5.4.0"
+  },
+  "name": "doivo-desktop",
+  "private": true,
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite --port 1420",
+    "preview": "vite preview --port 1420",
+    "tauri": "tauri"
+  },
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Doivo Desktop - free AI agent for every language",
+  "license": "MIT",
+  "author": "Md Ayub Mondol / Doivo AI",
+  "homepage": "https://doivoai.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/visualfizzagency/doivo-desktop.git"
+  }
+}

@@ -1,0 +1,103 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "app": {
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://ai-gateway.kilo.ai https://text.pollinations.ai https://aihorde.net https://*.workers.dev"
+    },
+    "windows": [
+      {
+        "alwaysOnTop": true,
+        "decorations": false,
+        "height": 96,
+        "label": "orb",
+        "resizable": false,
+        "shadow": false,
+        "skipTaskbar": true,
+        "title": "Doivo",
+        "transparent": true,
+        "url": "index.html#orb",
+        "width": 96
+      },
+      {
+        "alwaysOnTop": true,
+        "center": true,
+        "height": 520,
+        "label": "quick",
+        "skipTaskbar": true,
+        "title": "Doivo Quick Ask",
+        "url": "index.html#quick",
+        "visible": false,
+        "width": 640
+      },
+      {
+        "center": true,
+        "height": 760,
+        "label": "main",
+        "minHeight": 560,
+        "minWidth": 820,
+        "title": "Doivo Desktop",
+        "url": "index.html#main",
+        "visible": false,
+        "width": 1080
+      }
+    ]
+  },
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "frontendDist": "../dist"
+  },
+  "bundle": {
+    "active": true,
+    "category": "Utility",
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "longDescription": "Doivo Desktop: floating assistant, Quick Ask (Ctrl+Space), built-in skills, ask-first safety. Free, no card, no key needed.",
+    "publisher": "Doivo AI",
+    "shortDescription": "Free AI agent for every language",
+    "targets": [
+      "nsis",
+      "msi",
+      "appimage",
+      "deb",
+      "dmg"
+    ],
+    "windows": {
+      "nsis": {
+        "displayLanguageSelector": false,
+        "installMode": "currentUser",
+        "languages": [
+          "English"
+        ],
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico"
+      },
+      "signCommand": null,
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    },
+    "copyright": "Copyright (c) 2026 Md Ayub Mondol / Doivo AI",
+    "homepage": "https://doivoai.com",
+    "license": "MIT",
+    "licenseFile": "../LICENSE"
+  },
+  "identifier": "com.doivoai.desktop",
+  "plugins": {
+    "updater": {
+      "endpoints": [
+        "https://github.com/visualfizzagency/doivo-desktop/releases/latest/download/latest.json"
+      ],
+      "pubkey": "REPLACE_WITH_TAURI_UPDATER_PUBLIC_KEY",
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
+  "productName": "Doivo Desktop",
+  "version": "0.1.0"
+}

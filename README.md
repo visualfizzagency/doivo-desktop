@@ -1,0 +1,70 @@
+# Doivo Desktop
+
+Free AI agent for every language — floating orb + Quick Ask, built-in skills,
+ask-first safety. Tauri 2 + React. **Prototype / early build.** Frontend, skills, safety gates and agent
+logic are built and unit-tested; real Windows behaviour (orb, hotkey,
+install, computer-use actions) still needs testing on a Windows machine.
+Releases are draft-only until the owner approves publishing.
+
+## What's built
+- **Floating orb** window (light-glass 3D icon, transparent, always on top,
+  bottom-right, draggable) — click opens Quick Ask.
+- **Quick Ask**: global **Ctrl+Space** toggles a compact chat anywhere.
+- **Main app**: chat (saved history), skill store, settings & safety.
+- **Chat lanes**: Doivo gateway when deployed (`gatewayUrl` setting) →
+  Kilo no-key → Pollinations no-key. Free, $0, no key needed; model name
+  never shown in chat.
+- **Custom assistant name + wake phrase**, language auto (reply in user's
+  language), saved locally.
+- **Skills**: core 5 (research, coding, writing, data-math, document) built in
+  always-on; 13 optional packs toggled in Skills, saved per user.
+- **Safety**: ask-first default; always-confirm gates for
+  delete/send/pay/install/password/OTP/UAC with an in-app confirm dialog;
+  blackout apps list; **Esc Esc** kill switch; audit log (UI + app-data
+  `audit.log` via Tauri command).
+- **Windows installer**: NSIS per-user (no admin) config + GitHub Actions
+  workflow (`.github/workflows/windows-build.yml`) building on
+  `windows-latest`, draft release + artifact upload.
+- **Auto-updater**: Tauri updater plugin + config pointing at GitHub Releases
+  `latest.json` (needs updater keypair — see below).
+
+## Run / build
+```sh
+npm install
+npm run dev            # frontend preview at http://localhost:1420 (#orb #quick #main)
+npm run build          # frontend dist/
+npm run tauri dev      # desktop app (needs Rust + platform webview deps)
+npm run tauri build    # installer for the current OS
+```
+Windows NSIS installer is produced by the GitHub Actions workflow (or
+`npm run tauri build -- --bundles nsis` on Windows).
+
+## Install (Windows)
+Download the `-setup.exe` from GitHub Releases and run it — per-user install,
+no admin rights needed. If Windows SmartScreen appears, click
+**More info → Run anyway**. Signed releases show publisher
+**SignPath Foundation**; verify the SHA-256 checksum in the release notes
+against your download.
+
+## Code signing policy
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+Only binaries built by GitHub Actions from this repository's tagged releases
+are signed, with manual maintainer approval per release. Full policy:
+[CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Signing setup and the
+SmartScreen plan: [SIGNING.md](SIGNING.md).
+
+## Pending before public launch
+1. **Windows test**: first CI run / real Windows machine — orb position,
+   Ctrl+Space conflicts, WebView2 bootstrapper, NSIS install/uninstall.
+2. **Code signing**: SignPath Foundation free OSS route prepared
+   (`SIGNING.md`, `.github/workflows/windows-release.yml`); needs public
+   MIT repo + first release + GitHub MFA + SignPath approval, then repo
+   secrets/variable. Until then releases are unsigned (SmartScreen
+   "More info → Run anyway").
+3. **Updater keys**: `npm run tauri signer generate`, put public key in
+   `tauri.conf.json` (`plugins.updater.pubkey`), private key in repo secrets
+   `TAURI_SIGNING_PRIVATE_KEY(_PASSWORD)`.
+4. **Release**: draft release only until owner approves publishing.
+5. Next features: voice push-to-talk + Bangla STT, screen grounding
+   (UIA → OCR → vision), pairing with web account, computer-use actions
+   behind the confirm gates already in place.
