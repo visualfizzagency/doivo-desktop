@@ -8,16 +8,19 @@ export const OPTIONAL_SKILLS = [
   ["translation", "Translation — All Languages"], ["data-entry", "Data Entry"],
   ["time-management", "Time Management"],
 ];
+export const DEFAULT_GATEWAY_URL = "https://doivo-gateway.loomreply.workers.dev";
 export const DEFAULTS = {
   assistantName: "Doivo", wakePhrase: "Hey Doivo", language: "auto",
-  gatewayUrl: "", enabledSkills: [], permissionMode: "ask-first",
+  gatewayUrl: DEFAULT_GATEWAY_URL, enabledSkills: [], permissionMode: "ask-first",
   alwaysConfirm: ["delete", "send", "pay", "install", "password", "otp", "uac"],
   blackoutApps: ["password-manager", "banking"], privateOffline: false, voiceMode: "push-to-talk", proactive: true, macros: [],
   annotationColor: "#6D28D9", sessionLimitMinutes: 0, routines: [], customInstructions: "",
 };
 const KEY = "doivo-desktop-settings";
 export const loadSettings = () => {
-  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; }
+  try { const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+    if (!saved.gatewayUrl) saved.gatewayUrl = DEFAULT_GATEWAY_URL;
+    return { ...DEFAULTS, ...saved }; }
   catch { return { ...DEFAULTS }; }
 };
 export const saveSettings = (s) => localStorage.setItem(KEY, JSON.stringify(s));

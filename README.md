@@ -11,9 +11,10 @@ Releases are draft-only until the owner approves publishing.
   bottom-right, draggable) — click opens Quick Ask.
 - **Quick Ask**: global **Ctrl+Space** toggles a compact chat anywhere.
 - **Main app**: chat (saved history), skill store, settings & safety.
-- **Chat lanes**: Doivo gateway when deployed (`gatewayUrl` setting) →
-  Kilo no-key → Pollinations no-key. Free, $0, no key needed; model name
-  never shown in chat.
+- **Chat lanes (brain)**: Doivo gateway by default
+  (`https://doivo-gateway.loomreply.workers.dev`, full provider pool;
+  changeable in Settings) → Kilo no-key → Pollinations no-key fallback.
+  Free, $0, no key needed; model name never shown in chat.
 - **Custom assistant name + wake phrase**, language auto (reply in user's
   language), saved locally.
 - **Skills**: core 5 (research, coding, writing, data-math, document) built in

@@ -1,4 +1,4 @@
-// Chat lanes: Doivo gateway (when deployed) -> Kilo no-key -> Pollinations no-key.
+// Chat lanes: Doivo gateway (full provider pool, default) -> Kilo no-key -> Pollinations no-key.
 // Same lanes as the website. Model name is never shown in chat.
 async function openAICompat(url, model, messages, headers = {}, onToken) {
   const r = await fetch(url, {
@@ -25,7 +25,8 @@ async function openAICompat(url, model, messages, headers = {}, onToken) {
   return j.choices?.[0]?.message?.content || "";
 }
 
-export async function askDoivo(messages, { gatewayUrl = "", onToken } = {}) {
+export const DEFAULT_GATEWAY_URL = "https://doivo-gateway.loomreply.workers.dev";
+export async function askDoivo(messages, { gatewayUrl = DEFAULT_GATEWAY_URL, onToken } = {}) {
   const lanes = [];
   if (gatewayUrl) lanes.push(() =>
     openAICompat(gatewayUrl.replace(/\/$/, "") + "/v1/chat/completions", "doivo/free", messages, {}, onToken));

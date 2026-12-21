@@ -152,7 +152,7 @@ function Settings({ s, update }) {
         <input type="checkbox" checked={s.privateOffline}
           onChange={(e) => update({ privateOffline: e.target.checked })} />
         Private offline mode (local only, nothing leaves this PC)</label>
-      <label>Doivo gateway URL (optional, after deploy)
+      <label>Doivo gateway URL (brain — full provider pool)
         <input value={s.gatewayUrl} placeholder="https://…workers.dev"
           onChange={(e) => update({ gatewayUrl: e.target.value })} /></label>
       <h3>Audit log</h3>
