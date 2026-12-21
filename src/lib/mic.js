@@ -20,10 +20,22 @@ export function micErrorMessage(e) {
   return "Microphone could not start: " + (e?.message || n || "unknown error");
 }
 
+// Bangla/Banglish is the primary voice-command language. Whisper auto-detect
+// mangles short Banglish commands ("Illustrator kholo" -> gibberish/other
+// language), so pin STT to bn; English app names inside Bangla speech still
+// transcribe fine, and the action parser accepts Bangla script + Banglish.
+export const STT_LANGUAGE = "bn";
+export const STT_PROMPT =
+  "Bangla/Banglish voice commands: Illustrator kholo, Photoshop kholo, " +
+  "Facebook-e jao, comment likho, porer tab, click koro, scroll niche, " +
+  "ইলাস্ট্রেটর খোলো, ফেসবুকে যাও, কমেন্ট লেখো।";
+
 export async function transcribe(blob, gatewayUrl = DEFAULT_GATEWAY_URL) {
   const fd = new FormData();
   const ext = (blob.type || "").includes("mp4") ? "mp4" : "webm";
   fd.append("file", blob, `voice.${ext}`);
+  fd.append("language", STT_LANGUAGE);
+  fd.append("prompt", STT_PROMPT);
   const r = await fetch(gatewayUrl.replace(/\/$/, "") + "/v1/audio/transcriptions",
     { method: "POST", body: fd });
   const j = await r.json().catch(() => ({}));
