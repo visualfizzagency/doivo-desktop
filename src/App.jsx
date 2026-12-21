@@ -11,6 +11,8 @@ import { stripWake } from "./agent/voice.js";
 import { runVoiceAction } from "./lib/actions.js";
 import Overlay from "./Overlay.jsx";
 import {TaskQueue,isStopCommand} from "./lib/taskQueue.js";
+import {parseGroundCommand,runGroundCommand} from "./lib/vision.js";
+import {loadInk,saveInk,makeMark} from "./lib/ink.js";
 
 const route = () => location.hash.replace("#", "") || "main";
 
@@ -40,7 +42,7 @@ function Orb() {
   );
 }
 
-function Chat({ s, compact }) {
+function Chat({ s, compact, update }) {
   const [msgs, setMsgs] = useState(() => {
     try { return JSON.parse(localStorage.getItem("doivo-desktop-chat") || "[]"); } catch { return []; }
   });
@@ -85,7 +87,7 @@ function Chat({ s, compact }) {
         const cmd = command || text;
         // Act on direct PC commands always; chat only after wake phrase,
         // so background conversation doesn't trigger replies.
-        if (parseVoiceAction(cmd) || woke) await send(cmd, true);
+        if (parseVoiceAction(cmd) || parseGroundCommand(cmd) || woke) await send(cmd, true);
       } catch (e) {
         setMicMsg(micErrorMessage(e)); contRef.current = false; setContinuous(false); break;
       }
@@ -95,13 +97,40 @@ function Chat({ s, compact }) {
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
   useEffect(() => { localStorage.setItem("doivo-desktop-chat", JSON.stringify(msgs.slice(-200))); }, [msgs]);
 
-  const queueRef=useRef(null);
+  const queueRef=useRef(null);const visionOkRef=useRef(false);
   if(!queueRef.current)queueRef.current=new TaskQueue(async(item,ctl)=>{await sendNow(item.text,item.viaVoice,ctl)});
   function send(text, viaVoice){const q=(text??input).trim();if(!q)return;
     if(isStopCommand(q)){queueRef.current.stop();contRef.current=false;setContinuous(false);setBusy(false);setMicMsg("Stopped.");return}
     setInput("");queueRef.current.enqueue({text:q,viaVoice});}
   async function sendNow(text, viaVoice, ctl) {
     const q = (text ?? "").trim(); if (!q) return;
+    const ground = parseGroundCommand(q);
+    if (ground) {
+      if (!s.screenVisionConsent && !visionOkRef.current) {
+        setGate({ q, vision: true, check: { reason: "Screen dekhe element khujte screenshot lagbe. Screenshot shudhu ekbar free vision model-e jabe, save hobe na. Allow korben?" } });
+        audit("vision-consent-ask", q.slice(0, 120)); return;
+      }
+      setGate(null); setBusy(true);
+      try {
+        const reply = await runGroundCommand(ground,
+          { gatewayUrl: s.gatewayUrl, byok: s },
+          { hideSelf: async () => { try { const { getCurrentWindow } = await import("@tauri-apps/api/window"); const w = getCurrentWindow(); if (w.label !== "orb") await w.hide(); } catch {} },
+            markInk: async (mon, p, label) => {
+              const marks = loadInk();
+              saveInk([...marks,
+                { ...makeMark("arrow", { x: Math.max(.02, p.nx - .12), y: Math.max(.02, p.ny - .1), monitor: mon.id }), x2: p.nx, y2: p.ny },
+                makeMark("label", { text: label, x: Math.min(.9, p.nx + .02), y: Math.max(.02, p.ny - .06), monitor: mon.id })]);
+            } });
+        setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: reply }]);
+        audit("vision-ground", (ground.action + " " + ground.target).slice(0, 120));
+        if (viaVoice) speakReply(reply);
+      } catch (e) {
+        const reply = "Screen dekhe khujte parlam na: " + (e?.message || e);
+        setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: reply }]);
+        if (viaVoice) speakReply(reply);
+      } finally { setBusy(false); }
+      return;
+    }
     const acted = await runVoiceAction(q).catch(() => null);
     if (acted) { setInput(""); setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: acted }]); audit("voice-action", q.slice(0,120)); if (viaVoice) speakReply(acted); return; }
     const check = classifyAction(q, s);
@@ -144,7 +173,7 @@ function Chat({ s, compact }) {
           <b>Confirm before I act</b>
           <p>{gate.check.reason}. “{gate.q}”</p>
           <div>
-            <button className="primary" onClick={() => { audit("confirm-approved", gate.q.slice(0, 120)); send(gate.q); }}>Yes, go ahead</button>
+            <button className="primary" onClick={() => { audit("confirm-approved", gate.q.slice(0, 120)); if (gate.vision && update) update({ screenVisionConsent: true }); if (gate.vision) visionOkRef.current = true; send(gate.q); }}>Yes, go ahead</button>
             <button onClick={() => { audit("confirm-cancelled", gate.q.slice(0, 120)); setGate(null); }}>Cancel</button>
           </div>
         </div>
@@ -215,6 +244,10 @@ function Settings({ s, update }) {
       <label>Blackout apps (never look or act, comma separated)
         <input value={s.blackoutApps.join(", ")}
           onChange={(e) => update({ blackoutApps: e.target.value.split(",").map((x) => x.trim()).filter(Boolean) })} /></label>
+      <label className="row">
+        <input type="checkbox" checked={!!s.screenVisionConsent}
+          onChange={(e) => update({ screenVisionConsent: e.target.checked })} />
+        Screen vision — screenshot diye button/element khuje click (screenshot save hoy na, shudhu command-er somoy free vision model-e jay)</label>
       <label className="row">
         <input type="checkbox" checked={s.privateOffline}
           onChange={(e) => update({ privateOffline: e.target.checked })} />
@@ -301,15 +334,15 @@ export default function App() {
     return () => { removeEventListener("hashchange", on); removeEventListener("keydown", key); };
   }, [s.assistantName]);
 
-  useEffect(() => { document.documentElement.classList.toggle("orb-mode", view === "orb"||view==="overlay"); }, [view]);
-  if (view === "overlay") return <Overlay />;
+  useEffect(() => { document.documentElement.classList.toggle("orb-mode", view === "orb"||view.startsWith("overlay")); }, [view]);
+  if (view.startsWith("overlay")) return <Overlay />;
   if (view === "orb") return <Orb />;
   if (view === "quick") return (
     <div className="quick">
       <header><img src="/orb.png" alt="" /><b>{s.assistantName}</b>
         <span>Quick Ask · Ctrl+Space</span>
         <button onClick={() => showWindow("main")}>Open app</button></header>
-      <Chat s={s} compact />
+      <Chat s={s} compact update={update} />
     </div>
   );
   return (
@@ -326,7 +359,7 @@ export default function App() {
         {view === "skills" ? <Skills s={s} update={update} />
           : view === "settings" ? <Settings s={s} update={update} />
           : view === "voice" ? <VoiceWorkflows s={s} update={update} />
-          : <Chat s={s} />}
+          : <Chat s={s} update={update} />}
       </main>
     </div>
   );

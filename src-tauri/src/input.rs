@@ -376,3 +376,87 @@ pub fn screen_probe()->Result<serde_json::Value,String>{
   unsafe{ReleaseDC(std::ptr::null_mut(),dc)};
   Ok(serde_json::json!({"cursor":[pt.x,pt.y],"foreground":title,"screen":[w,h],"hash":hash.to_string()}))}
  #[cfg(not(windows))]{Err("Windows only".into())}}
+
+/// Capture a physical-pixel rect (one monitor) as downscaled JPEG base64.
+/// Only called after the frontend's explicit screen-vision consent gate;
+/// the image is returned to the frontend and never written to disk.
+#[tauri::command]
+pub fn capture_rect(x: i32, y: i32, width: i32, height: i32, max_dim: u32) -> Result<serde_json::Value, String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Graphics::Gdi::{
+            BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
+            GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+            DIB_RGB_COLORS, SRCCOPY,
+        };
+        if width <= 0 || height <= 0 { return Err("bad rect".into()); }
+        unsafe {
+            let screen = GetDC(std::ptr::null_mut());
+            if screen.is_null() { return Err("GetDC failed".into()); }
+            let mem = CreateCompatibleDC(screen);
+            let bmp = CreateCompatibleBitmap(screen, width, height);
+            let old = SelectObject(mem, bmp);
+            let ok = BitBlt(mem, 0, 0, width, height, screen, x, y, SRCCOPY);
+            if ok == 0 {
+                SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem);
+                ReleaseDC(std::ptr::null_mut(), screen);
+                return Err("BitBlt failed".into());
+            }
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            info.bmiHeader.biWidth = width;
+            info.bmiHeader.biHeight = -height; // top-down
+            info.bmiHeader.biPlanes = 1;
+            info.bmiHeader.biBitCount = 32;
+            info.bmiHeader.biCompression = BI_RGB;
+            let mut bgra = vec![0u8; (width as usize) * (height as usize) * 4];
+            let lines = GetDIBits(mem, bmp, 0, height as u32, bgra.as_mut_ptr() as *mut _,
+                &mut info, DIB_RGB_COLORS);
+            SelectObject(mem, old); DeleteObject(bmp); DeleteDC(mem);
+            ReleaseDC(std::ptr::null_mut(), screen);
+            if lines == 0 { return Err("GetDIBits failed".into()); }
+            // BGRA -> RGB
+            let mut rgb = vec![0u8; (width as usize) * (height as usize) * 3];
+            for i in 0..(width as usize * height as usize) {
+                rgb[i * 3] = bgra[i * 4 + 2];
+                rgb[i * 3 + 1] = bgra[i * 4 + 1];
+                rgb[i * 3 + 2] = bgra[i * 4];
+            }
+            let img = image::RgbImage::from_raw(width as u32, height as u32, rgb)
+                .ok_or("image buffer")?;
+            let max_dim = max_dim.clamp(640, 1920);
+            let img = if width as u32 > max_dim || height as u32 > max_dim {
+                image::imageops::resize(&img, max_dim,
+                    (height as u32 * max_dim / width as u32).max(1),
+                    image::imageops::FilterType::Triangle)
+            } else { img };
+            let (iw, ih) = (img.width(), img.height());
+            let mut jpg: Vec<u8> = Vec::new();
+            let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpg, 72);
+            enc.encode_image(&img).map_err(|e| e.to_string())?;
+            Ok(serde_json::json!({
+                "jpegBase64": base64_encode(&jpg),
+                "imageWidth": iw, "imageHeight": ih,
+                "rect": [x, y, width, height],
+            }))
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (x, y, width, height, max_dim);
+        Err("screen capture is Windows-only in this build".into())
+    }
+}
+
+fn base64_encode(data: &[u8]) -> String {
+    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        out.push(T[(b[0] >> 2) as usize] as char);
+        out.push(T[(((b[0] & 3) << 4) | (b[1] >> 4)) as usize] as char);
+        out.push(if chunk.len() > 1 { T[(((b[1] & 15) << 2) | (b[2] >> 6)) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { T[(b[2] & 63) as usize] as char } else { '=' });
+    }
+    out
+}

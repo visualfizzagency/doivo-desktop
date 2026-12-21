@@ -4,12 +4,14 @@ import {loadInk,saveInk,makeMark,eraseAt,moveMark,resizeMark,copyMark,INK_KEY} f
 // cursor); Ctrl+Shift+D toggles edit mode where this toolbar + drawing work,
 // so ink never clicks the app below and never blocks input when passive.
 export default function Overlay(){
- const [marks,setMarks]=useState(loadInk);const [tool,setTool]=useState("pen");
+ const monId="mon"+((location.hash.match(/overlay-(\d+)/)||[])[1]||"0");
+ const [allMarks,setAllMarks]=useState(loadInk);
+ const marks=allMarks.filter(m=>(m.monitor||"mon0")===monId);const [tool,setTool]=useState("pen");
  const [color,setColor]=useState("#6D28D9");const [width,setWidth]=useState(5);
  const [opacity,setOpacity]=useState(.95);const [sel,setSel]=useState(null);
  const drag=useRef(null);const clip=useRef(null);
- useEffect(()=>{const on=e=>{if(e.key===INK_KEY)setMarks(loadInk())};addEventListener("storage",on);return()=>removeEventListener("storage",on)},[]);
- const commit=m=>{setMarks(m);saveInk(m)};
+ useEffect(()=>{const on=e=>{if(e.key===INK_KEY)setAllMarks(loadInk())};addEventListener("storage",on);return()=>removeEventListener("storage",on)},[]);
+ const commit=m=>{const next=[...loadInk().filter(x=>(x.monitor||"mon0")!==monId),...m.map(x=>({...x,monitor:monId}))];setAllMarks(next);saveInk(next)};
  const pt=e=>({x:e.clientX/innerWidth,y:e.clientY/innerHeight});
  const down=e=>{if(e.target.closest(".ink-tools"))return;const p=pt(e);
   if(tool==="eraser"){commit(eraseAt(marks,p,.04));drag.current={erase:true};return}

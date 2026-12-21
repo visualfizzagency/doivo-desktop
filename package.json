@@ -20,7 +20,7 @@
     "tauri": "tauri"
   },
   "type": "module",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Doivo Desktop - free AI agent for every language",
   "license": "MIT",
   "author": "Md Ayub Mondol / Doivo AI",

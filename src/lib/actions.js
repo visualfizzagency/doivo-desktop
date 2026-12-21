@@ -119,7 +119,7 @@ export async function runVoiceAction(q) {
   const plan = parseVoiceAction(q);
   if (!plan) return null;
   try {
-    if(plan.ink){saveInk(applyInkCommand(loadInk(),plan.ink));try{const {WebviewWindow}=await import("@tauri-apps/api/webviewWindow");const w=await WebviewWindow.getByLabel("overlay");if(w){if(plan.ink.op==="hide")await w.hide();else await w.show()}}catch{}return plan.reply}
+    if(plan.ink){saveInk(applyInkCommand(loadInk(),plan.ink));try{const {WebviewWindow}=await import("@tauri-apps/api/webviewWindow");const {getAllWebviewWindows}=await import("@tauri-apps/api/webviewWindow");for(const w of await getAllWebviewWindows()){if(w.label.startsWith("overlay")){if(plan.ink.op==="hide")await w.hide();else await w.show()}}}catch{}return plan.reply}
     let before=null;try{before=await invoke("screen_probe",{})}catch{}
     if (plan.hideFirst) { await hideSelf(); await new Promise((r) => setTimeout(r, 400)); }
     for (const s of plan.steps) {
