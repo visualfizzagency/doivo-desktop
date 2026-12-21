@@ -5,7 +5,7 @@ import { BYOK_PRESETS, maskKey } from "./lib/byok.js";
 import { audit, classifyAction, loadAudit } from "./lib/safety.js";
 import { WORKFLOW_TEMPLATES, planWorkflow } from "./agent/macros.js";
 import { suggestions } from "./agent/proactive.js";
-import { MicRecorder, micErrorMessage, listenOnce } from "./lib/mic.js";
+import { MicRecorder, micErrorMessage, listenOnce, isTauri, nativeMicStart, nativeMicStop, nativeMicLevel, nativeListenOnce, speakReply } from "./lib/mic.js";
 import { parseVoiceAction } from "./lib/actions.js";
 import { stripWake } from "./agent/voice.js";
 import { runVoiceAction } from "./lib/actions.js";
@@ -55,18 +55,18 @@ function Chat({ s, compact }) {
     if (mic === "recording") {
       setMic("transcribing"); setMicMsg("Listening done — understanding…");
       try {
-        const text = await micRef.current.stop();
+        const text = isTauri() ? await nativeMicStop(s.gatewayUrl) : await micRef.current.stop();
         setMic("idle");
         if (!text) { setMicMsg("Didn't hear anything — tap mic and speak again."); return; }
         setMicMsg("");
         const { command } = stripWake(text, s);
-        send(command || text);
+        send(command || text, true);
       } catch (e) { setMic("idle"); setMicMsg(micErrorMessage(e)); }
       return;
     }
     try {
-      micRef.current = new MicRecorder(s.gatewayUrl);
-      await micRef.current.start();
+      if (isTauri()) await nativeMicStart();
+      else { micRef.current = new MicRecorder(s.gatewayUrl); await micRef.current.start(); }
       setMic("recording"); setMicMsg(`Listening… speak now, tap mic again to send.`);
     } catch (e) { setMic("idle"); setMicMsg(micErrorMessage(e)); }
   }
@@ -76,14 +76,14 @@ function Chat({ s, compact }) {
     setMicMsg("Continuous listening ON — bollei shunbo. Illustrator kholo / Facebook-e jao bolun.");
     while (contRef.current) {
       try {
-        const text = await listenOnce(s.gatewayUrl, { isCancelled: () => !contRef.current });
+        const text = isTauri() ? await nativeListenOnce(s.gatewayUrl) : await listenOnce(s.gatewayUrl, { isCancelled: () => !contRef.current });
         if (!contRef.current) break;
         if (!text) continue;
         const { woke, command } = stripWake(text, s);
         const cmd = command || text;
         // Act on direct PC commands always; chat only after wake phrase,
         // so background conversation doesn't trigger replies.
-        if (parseVoiceAction(cmd) || woke) send(cmd);
+        if (parseVoiceAction(cmd) || woke) await send(cmd, true);
       } catch (e) {
         setMicMsg(micErrorMessage(e)); contRef.current = false; setContinuous(false); break;
       }
@@ -93,10 +93,10 @@ function Chat({ s, compact }) {
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs]);
   useEffect(() => { localStorage.setItem("doivo-desktop-chat", JSON.stringify(msgs.slice(-200))); }, [msgs]);
 
-  async function send(text) {
+  async function send(text, viaVoice) {
     const q = (text ?? input).trim(); if (!q || busy) return;
     const acted = await runVoiceAction(q).catch(() => null);
-    if (acted) { setInput(""); setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: acted }]); audit("voice-action", q.slice(0,120)); return; }
+    if (acted) { setInput(""); setMsgs([...msgs, { role: "user", content: q }, { role: "assistant", content: acted }]); audit("voice-action", q.slice(0,120)); if (viaVoice) speakReply(acted); return; }
     const check = classifyAction(q, s);
     if (check.hardGate && !gate) { setGate({ q, check }); audit("confirm-gate", q.slice(0, 120)); return; }
     setGate(null); setInput(""); setBusy(true);
@@ -109,6 +109,7 @@ function Chat({ s, compact }) {
         { gatewayUrl: s.gatewayUrl, byok: s, onToken: (t) =>
             setMsgs([...history, { role: "assistant", content: t }]) });
       setMsgs([...history, { role: "assistant", content: reply }]);
+      if (viaVoice) speakReply(reply);
     } catch (e) {
       setMsgs([...history, { role: "assistant", content: "Free lanes are busy right now — try again in a minute." }]);
     } finally { setBusy(false); }

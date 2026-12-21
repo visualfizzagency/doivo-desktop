@@ -97,3 +97,34 @@ export async function listenOnce(gatewayUrl, { isCancelled } = {}) {
     return await rec.stop();
   } finally { ctx.close().catch(() => {}); }
 }
+
+// --- Native voice (v0.1.5): WebView2 denies getUserMedia in Tauri, so use
+// Rust cpal recording + native TTS; web APIs only as browser fallback. ---
+async function invoke(cmd, args) {
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke(cmd, args);
+}
+export const isTauri = () => !!window.__TAURI_INTERNALS__;
+function b64Blob(b64) {
+  const bin = atob(b64), buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return new Blob([buf], { type: "audio/wav" });
+}
+export async function nativeMicStart() { await invoke("mic_start"); }
+export async function nativeMicLevel() { try { return await invoke("mic_level"); } catch { return 0; } }
+export async function nativeMicStop(gatewayUrl) {
+  const b64 = await invoke("mic_stop");
+  if (!b64) return "";
+  return transcribe(b64Blob(b64), gatewayUrl);
+}
+export async function nativeListenOnce(gatewayUrl) {
+  const b64 = await invoke("mic_listen");
+  if (!b64) return "";
+  return transcribe(b64Blob(b64), gatewayUrl);
+}
+export async function speakReply(text) {
+  const clean = String(text || "").replace(/[#*_`>]/g, "").slice(0, 600);
+  if (!clean) return;
+  if (isTauri()) { try { await invoke("speak", { text: clean }); return; } catch {} }
+  try { const u = new SpeechSynthesisUtterance(clean); u.lang = "bn-BD"; speechSynthesis.speak(u); } catch {}
+}
